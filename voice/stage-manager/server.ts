@@ -236,7 +236,7 @@ function transcriptHook(p: { transcript?: string }) {
 const WAKE = /\b(?:decklin|decklyn|declan|deck lin)\b(?!['’]s\b)/i;
 // Applied to the cleaned clause (lead-ins like "let's", "can you" already removed): the first word
 // must be the command word, so "Decklin lets you open any spreadsheet" doesn't flash.
-const STARTS_LIKE_COMMAND = /^(next|previous|back|open|show|pull|bring|close|play|pause|stop|resume|start|jump|skip|go|move|undo|switch|return|look|slide)\b/;
+const STARTS_LIKE_COMMAND = /^(bold|italici[sz]e|italic|underline|highlight|next|previous|back|open|show|pull|bring|close|play|pause|stop|resume|start|jump|skip|go|move|undo|switch|return|look|slide)\b/;
 const FILLER = /^(okay|ok|so|um|uh|alright|all right|please|hey|yeah|right)$/;
 
 // ---- Voice editing: "Decklin, change the headline to …" ----
@@ -245,7 +245,8 @@ const FILLER = /^(okay|ok|so|um|uh|alright|all right|please|hey|yeah|right)$/;
 // The voice server never sees the API key and never edits anything itself.
 // An edit must say what it edits, or use "it/that/this" right after the verb: "Decklin, make no
 // mistake, this market is huge" and push-to-talk dictation ("add milk to the list") are not edits.
-const EDIT_RE = /^(change|make|rename|replace|add|remove|delete|update|set|rewrite|edit|put|insert|swap|drop|fix|shorten|retitle|reword)\b(?= (it|that|this)\b|.*\b(headline|heading|title|subtitle|bullets?|points?|stats?|number|figure|slide|text|line|first|second|third|last)\b)/;
+// Verb forms Chrome actually writes count too (live test: "changed the headline to …").
+const EDIT_RE = /^(chang(?:e|ed|es)|ma(?:ke|kes|de)|renam(?:e|ed|es)|replac(?:e|ed|es)|add(?:ed|s)?|remov(?:e|ed|es)|delet(?:e|ed|es)|updat(?:e|ed|es)|sets?|rewrit(?:e|es|ten)|edit(?:ed|s)?|puts?|insert(?:ed|s)?|swap(?:ped|s)?|drop(?:ped|s)?|fix(?:ed|es)?|shorten(?:ed|s)?|retitled?|reword(?:ed|s)?)\b(?= (it|that|this)\b|.*\b(headline|heading|title|subtitle|bullets?|points?|stats?|number|figure|slide|text|line|first|second|third|last)\b)/;
 let editsToUndo = 0; // how many voice edits the page can undo; "undo" goes to the page while > 0
 setOnEdited((n) => { editsToUndo = n; log("edit_applied", { undoable: n }); });
 let lastEdit = { t: 0, source: "", said: "" };
