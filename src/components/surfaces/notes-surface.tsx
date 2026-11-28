@@ -4,7 +4,13 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Check, Copy, Download, Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { loadSession, saveSession, type SessionNotes, type SessionRecord, type Utterance } from "@/lib/session/types";
+import { DeckFixesPanel } from "@/components/surfaces/deck-fixes-panel";
+import { loadSession, roomSpeech, saveSession, type SessionNotes, type SessionRecord, type Utterance } from "@/lib/session/types";
+
+const formatClock = (ms: number) => {
+  const total = Math.round(ms / 1000);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+};
 
 interface NotesSurfaceProps {
   sessionId: string;
@@ -49,7 +55,7 @@ export function NotesSurface({ sessionId }: NotesSurfaceProps) {
   // The notes are the page. Arriving with speech and no notes generates them;
   // a session already written up is shown as stored.
   useEffect(() => {
-    if (session && !session.notes && session.utterances.length > 0) void generate(session);
+    if (session && !session.notes && roomSpeech(session).length > 0) void generate(session);
   }, [session, generate]);
 
   const markdown = useMemo(() => (notes && session ? toMarkdown(session, notes) : ""), [notes, session]);
@@ -64,6 +70,37 @@ export function NotesSurface({ sessionId }: NotesSurfaceProps) {
     },
     [notes, session],
   );
+
+  // Spans, not sentence counts: time spent on a slide includes the silence
+  // while the room reads it. Revisits to the same slide add up.
+  const timePerSlide = useMemo(() => {
+    const spans = session?.slideSpans ?? [];
+    const byIndex = new Map<number, { slideIndex: number; slideTitle: string; ms: number }>();
+    for (const s of spans) {
+      const end = s.to ?? s.from;
+      const row = byIndex.get(s.slideIndex) ?? { slideIndex: s.slideIndex, slideTitle: s.slideTitle, ms: 0 };
+      row.ms += Math.max(0, end - s.from);
+      byIndex.set(s.slideIndex, row);
+    }
+    const rows: { slideIndex: number; slideTitle: string; ms: number }[] = [];
+    byIndex.forEach((row) => rows.push(row));
+    return rows.filter((r) => r.ms > 0).sort((a, b) => a.slideIndex - b.slideIndex);
+  }, [session]);
+
+  const totalSpan = timePerSlide.reduce((sum, t) => sum + t.ms, 0);
+  const longestSpan = Math.max(1, ...timePerSlide.map((t) => t.ms));
+
+  const pacing = useMemo(() => {
+    if (timePerSlide.length < 2 || totalSpan < 60_000) return null;
+    const heaviest = timePerSlide.reduce((a, b) => (b.ms > a.ms ? b : a));
+    const share = Math.round((heaviest.ms / totalSpan) * 100);
+    const rushed = timePerSlide.filter((t) => t.ms < 15_000).map((t) => t.slideIndex + 1);
+    const parts = [`${share}% of the talk was slide ${heaviest.slideIndex + 1}, "${heaviest.slideTitle}".`];
+    if (rushed.length) {
+      parts.push(`Under 15 seconds on slide${rushed.length > 1 ? "s" : ""} ${rushed.join(", ")}.`);
+    }
+    return parts.join(" ");
+  }, [timePerSlide, totalSpan]);
 
   const copy = async (what: string, text: string) => {
     await navigator.clipboard.writeText(text);
@@ -84,8 +121,12 @@ export function NotesSurface({ sessionId }: NotesSurfaceProps) {
     ? Math.max(1, Math.round((Date.parse(session.endedAt) - Date.parse(session.startedAt)) / 60000))
     : null;
 
+  // The record keeps instructions to Decklin; everything the presenter reads,
+  // sends or feeds a model is what was said to the room.
+  const spoken = roomSpeech(session);
+
   const downloadTranscript = () => {
-    const lines = session.utterances.map(
+    const lines = spoken.map(
       (u) => `[${stamp(u.at)}] [${u.slideIndex + 1}. ${u.slideTitle}] ${who(u)}: ${u.text}`
     );
     const header = `${session.deckTitle} — transcript\n${new Date(session.startedAt).toLocaleString()}\n\n`;
@@ -99,6 +140,7 @@ export function NotesSurface({ sessionId }: NotesSurfaceProps) {
   };
 
   const openQuestions = notes?.questions.filter((q) => !q.answered).length ?? 0;
+
 
   return (
     <main className="min-h-screen bg-paper-subtle px-6 py-10">
@@ -114,7 +156,7 @@ export function NotesSurface({ sessionId }: NotesSurfaceProps) {
       <h1 className="font-display text-3xl font-bold tracking-tight text-ink">{session.deckTitle}</h1>
       <p className="mt-1 font-mono text-[11px] uppercase tracking-wider text-ink-subtle">
         {new Date(session.startedAt).toLocaleString()}
-        {durationMin ? ` · ${durationMin} min` : ""} · {session.utterances.length} lines · {session.source}
+        {durationMin ? ` · ${durationMin} min` : ""} · {session.source}
       </p>
 
       <div className="mt-6 flex flex-wrap gap-2">
@@ -173,6 +215,31 @@ export function NotesSurface({ sessionId }: NotesSurfaceProps) {
             ))}
           </Section>
 
+          {timePerSlide.length > 0 && (
+            <Section title={`Time per slide — ${formatClock(totalSpan)} total`}>
+              <ul className="space-y-1.5">
+                {timePerSlide.map((t) => (
+                  <li key={t.slideIndex} className="flex items-center gap-3">
+                    <span className="w-6 shrink-0 font-mono text-[11px] text-ink-subtle">
+                      {String(t.slideIndex + 1).padStart(2, "0")}
+                    </span>
+                    <span className="w-44 shrink-0 truncate text-sm text-ink">{t.slideTitle}</span>
+                    <span className="h-2 flex-1 overflow-hidden rounded-sm bg-paper-subtle">
+                      <span
+                        className="block h-full rounded-sm bg-cobalt"
+                        style={{ width: `${Math.max(2, (t.ms / longestSpan) * 100)}%` }}
+                      />
+                    </span>
+                    <span className="w-12 shrink-0 text-right font-mono text-[11px] text-ink-muted">
+                      {formatClock(t.ms)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {pacing && <p className="mt-2 text-sm text-ink-muted">{pacing}</p>}
+            </Section>
+          )}
+
           <Section title={openQuestions ? `Questions — ${openQuestions} unanswered` : "Questions"}>
             {notes.questions.length === 0 ? (
               <p className="text-sm text-ink-muted">Nothing was asked.</p>
@@ -212,6 +279,16 @@ export function NotesSurface({ sessionId }: NotesSurfaceProps) {
               className="mt-2 w-full resize-y rounded-md border border-rule bg-paper-subtle p-3 text-sm leading-relaxed text-ink"
             />
           </Section>
+
+          <DeckFixesPanel
+            session={session}
+            notes={notes}
+            onPersist={(fixes) => {
+              const next = { ...session, notes, deckFixes: fixes };
+              setSession(next);
+              saveSession(next);
+            }}
+          />
         </div>
       ) : generating ? (
         <p className="mt-10 inline-flex items-center gap-2 font-mono text-sm text-ink-muted">
@@ -220,35 +297,10 @@ export function NotesSurface({ sessionId }: NotesSurfaceProps) {
         </p>
       ) : (
         <p className="mt-10 font-mono text-sm text-ink-muted">
-          {session.utterances.length === 0
+          {spoken.length === 0
             ? "This session captured no speech, so there is nothing to write up."
-            : "Notes could not be generated. Use Regenerate, or read the transcript below."}
+            : "Notes could not be generated. You can download the transcript."}
         </p>
-      )}
-
-      {session.utterances.length > 0 && (
-        <div className="mt-10">
-          <Section title={`Transcript (${session.utterances.length} lines)`}>
-            {groupBySlide(session.utterances).map((g) => (
-              <div key={g.key} className="mb-4">
-                <p className="font-mono text-[11px] uppercase tracking-wider text-ink-subtle">
-                  {String(g.slideIndex + 1).padStart(2, "0")} · {g.slideTitle}
-                </p>
-                <ul className="mt-1 space-y-1 text-sm leading-relaxed text-ink">
-                  {g.lines.map((u) => (
-                    <li key={u.id} className="flex gap-3">
-                      <span className="shrink-0 font-mono text-[11px] tabular-nums text-ink-subtle pt-0.5">{stamp(u.at)}</span>
-                      <span>
-                        {u.role !== "unknown" && <span className="mr-1 font-semibold">{who(u)}:</span>}
-                        {u.text}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </Section>
-        </div>
       )}
       </article>
     </main>
@@ -263,17 +315,6 @@ function stamp(ms: number) {
 }
 
 const who = (u: Utterance) => (u.role === "presenter" ? "You" : u.role === "room" ? "Room" : "Speaker");
-
-/** Consecutive lines said on the same slide, in order (a slide revisited later gets a new group). */
-function groupBySlide(utterances: Utterance[]) {
-  const groups: { key: string; slideIndex: number; slideTitle: string; lines: Utterance[] }[] = [];
-  for (const u of utterances) {
-    const last = groups[groups.length - 1];
-    if (last && last.slideIndex === u.slideIndex) last.lines.push(u);
-    else groups.push({ key: u.id, slideIndex: u.slideIndex, slideTitle: u.slideTitle, lines: [u] });
-  }
-  return groups;
-}
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (

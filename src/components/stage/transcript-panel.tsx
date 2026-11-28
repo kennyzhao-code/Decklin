@@ -75,15 +75,22 @@ export function TranscriptPanel({ utterances, status, error, backend, dark }: Tr
                 {String(g.slideIndex + 1).padStart(2, "0")} · {g.slideTitle}
               </p>
               {g.items.map((u) => (
-                <p key={u.id} className="mb-1 text-[13px] leading-snug">
-                  {u.role !== "unknown" && (
-                    <span
-                      className={`mr-1.5 font-mono text-[10px] uppercase ${
-                        u.role === "room" ? "text-cobalt" : "opacity-50"
-                      }`}
-                    >
-                      {u.role === "room" ? "room" : "you"}
-                    </span>
+                <p
+                  key={u.id}
+                  className={`mb-1 text-[13px] leading-snug ${u.addressedToAgent ? "opacity-45" : ""}`}
+                >
+                  {u.addressedToAgent ? (
+                    <span className="mr-1.5 font-mono text-[10px] uppercase">to decklin</span>
+                  ) : (
+                    u.role !== "unknown" && (
+                      <span
+                        className={`mr-1.5 font-mono text-[10px] uppercase ${
+                          u.role === "room" ? "text-cobalt" : "opacity-50"
+                        }`}
+                      >
+                        {u.role === "room" ? "room" : "you"}
+                      </span>
+                    )
                   )}
                   {u.text}
                 </p>
@@ -94,7 +101,7 @@ export function TranscriptPanel({ utterances, status, error, backend, dark }: Tr
       </div>
 
       <p className={`border-t ${border} px-3 py-1.5 font-mono text-[10px] uppercase opacity-50`}>
-        {utterances.length} lines · speaker labels are a guess
+        {utterances.filter((u) => !u.addressedToAgent).length} lines · commands excluded
       </p>
     </aside>
   );
