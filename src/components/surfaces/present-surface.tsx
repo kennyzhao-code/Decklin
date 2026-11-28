@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, ChevronRight, Maximize2, Mic, Minimize2, Radio, Sparkles, Undo2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Maximize2, Mic, Minimize2, Radio, Sparkles, X } from "lucide-react";
 import { SlideRenderer } from "@/components/stage/slide-renderer";
 import { AssetOverlayDrawer } from "@/components/stage/asset-overlay-drawer";
 import { TranscriptPanel } from "@/components/stage/transcript-panel";
@@ -40,8 +40,6 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
     openAsset,
     closeAsset,
     playDemo,
-    undoLastAction,
-    canUndo,
     transcriptLog,
     interpretNaturalUtterance,
   } = usePodium();
@@ -194,9 +192,11 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
         }
         // Esc never ends the session: voice may have just closed the asset, and a second Esc in
         // front of the room would drop the presenter into the editor. Use the X button to exit.
-      } else if (e.key.toLowerCase() === "z" && canUndo) {
+      } else if (e.key.toLowerCase() === "z") {
+        // Z / Shift+Z: undo / redo Decklin's last edit on this slide (same as the sidebar).
         e.preventDefault();
-        undoLastAction();
+        if (e.shiftKey) liveEdits.redoLast();
+        else liveEdits.undoLast();
       } else if (e.key.toLowerCase() === "f") {
         e.preventDefault();
         toggleFullscreen();
@@ -211,7 +211,7 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeAssetId, canUndo, closeAsset, nextSlide, prevSlide, undoLastAction]);
+  }, [activeAssetId, closeAsset, nextSlide, prevSlide, liveEdits.undoLast, liveEdits.redoLast]);
 
   const activeSlide =
     activeDeck.slides[currentSlideIndex] ?? activeDeck.slides[0];
@@ -360,18 +360,6 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
             <ChevronRight className="h-4 w-4" />
           </button>
         </span>
-
-        {canUndo && (
-          <button
-            type="button"
-            onClick={undoLastAction}
-            title="Undo last cue (Z)"
-            className="inline-flex items-center gap-1 border-l border-rule pl-2 font-sans text-xs text-ink-muted hover:text-ink"
-          >
-            <Undo2 className="h-3.5 w-3.5" />
-            <span>Undo</span>
-          </button>
-        )}
 
         <button
           type="button"
