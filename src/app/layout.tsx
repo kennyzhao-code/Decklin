@@ -13,8 +13,8 @@ import "./globals.css";
 import { AppShell } from "@/components/app-shell";
 
 export const metadata: Metadata = {
-  title: "Podium — Stage Workspace",
-  description: "Presentation workspace, asset binder, and voice-controlled stage.",
+  title: "Decklin — AI Stage Assistant",
+  description: "Presentation workspace, asset binder, and voice-controlled stage assistant.",
 };
 
 export default function RootLayout({

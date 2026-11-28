@@ -33,7 +33,7 @@ export function NavigationHeader() {
           >
             <span className="inline-block h-3.5 w-3.5 rounded-sm bg-cobalt" />
             <span className="font-display text-base font-bold tracking-tight text-ink">
-              Podium
+              Decklin
             </span>
           </button>
 
