@@ -1,0 +1,214 @@
+/**
+ * Transcript sources. One interface, two backends:
+ *   deepgram  — streaming over a WebSocket, speaker labels, works on any network.
+ *   webspeech — Chrome's built-in recognition. Free, no key, no speaker labels,
+ *               and it fails with "network" when Google's endpoint is unreachable.
+ *
+ * Both emit only final sentences. Interim text is noise for notes.
+ */
+import type { TranscriptBackend } from "./types";
+
+export interface FinalTranscript {
+  text: string;
+  speaker: number | null;
+}
+
+export interface TranscriberEvents {
+  onFinal: (t: FinalTranscript) => void;
+  onStatus: (status: TranscriberStatus) => void;
+  onError: (message: string) => void;
+}
+
+export type TranscriberStatus = "idle" | "connecting" | "listening" | "stopped" | "failed";
+
+export interface Transcriber {
+  readonly backend: TranscriptBackend;
+  start: () => Promise<void>;
+  stop: () => void;
+}
+
+/** Deepgram streaming. The browser never sees the real API key — only a 5-minute JWT. */
+class DeepgramTranscriber implements Transcriber {
+  readonly backend = "deepgram" as const;
+  private socket: WebSocket | null = null;
+  private recorder: MediaRecorder | null = null;
+  private stream: MediaStream | null = null;
+  private keepAlive: ReturnType<typeof setInterval> | null = null;
+  private stopped = false;
+
+  constructor(private readonly events: TranscriberEvents) {}
+
+  async start(): Promise<void> {
+    this.stopped = false;
+    this.events.onStatus("connecting");
+
+    const res = await fetch("/api/deepgram-token", { method: "POST" });
+    if (!res.ok) throw new Error(`Deepgram token request failed: ${await res.text()}`);
+    const { access_token } = (await res.json()) as { access_token: string };
+
+    this.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+
+    const params = new URLSearchParams({
+      model: "nova-3",
+      language: "en-US",
+      smart_format: "true",
+      punctuate: "true",
+      diarize: "true",
+      interim_results: "false",
+      endpointing: "400",
+    });
+    // Browsers cannot set an Authorization header on a WebSocket; Deepgram accepts
+    // the token as a subprotocol instead.
+    const socket = new WebSocket(
+      `wss://api.deepgram.com/v1/listen?${params}`,
+      ["bearer", access_token],
+    );
+    this.socket = socket;
+
+    socket.onopen = () => {
+      if (this.stopped) return socket.close();
+      const recorder = new MediaRecorder(this.stream!, { mimeType: pickMimeType() });
+      this.recorder = recorder;
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0 && socket.readyState === WebSocket.OPEN) socket.send(e.data);
+      };
+      recorder.start(250);
+      // Deepgram closes an idle socket after 10s of no audio; a silent room still
+      // sends frames, but KeepAlive makes long pauses safe.
+      this.keepAlive = setInterval(() => {
+        if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "KeepAlive" }));
+      }, 8000);
+      this.events.onStatus("listening");
+    };
+
+    socket.onmessage = (event) => {
+      let msg: DeepgramMessage;
+      try {
+        msg = JSON.parse(event.data as string) as DeepgramMessage;
+      } catch {
+        return;
+      }
+      if (msg.type !== "Results" || !msg.is_final) return;
+      const alt = msg.channel?.alternatives?.[0];
+      const text = alt?.transcript?.trim();
+      if (!text) return;
+      this.events.onFinal({ text, speaker: alt?.words?.[0]?.speaker ?? null });
+    };
+
+    socket.onerror = () => this.events.onError("Deepgram socket error");
+    socket.onclose = () => {
+      if (!this.stopped) this.events.onStatus("failed");
+    };
+  }
+
+  stop(): void {
+    this.stopped = true;
+    clearInterval(this.keepAlive ?? undefined);
+    this.keepAlive = null;
+    if (this.recorder && this.recorder.state !== "inactive") this.recorder.stop();
+    this.recorder = null;
+    this.stream?.getTracks().forEach((t) => t.stop());
+    this.stream = null;
+    // Billing is on connection time, not audio sent: always close the socket.
+    if (this.socket && this.socket.readyState === WebSocket.OPEN) {
+      this.socket.send(JSON.stringify({ type: "CloseStream" }));
+    }
+    this.socket?.close();
+    this.socket = null;
+    this.events.onStatus("stopped");
+  }
+}
+
+interface DeepgramMessage {
+  type?: string;
+  is_final?: boolean;
+  channel?: { alternatives?: { transcript?: string; words?: { speaker?: number }[] }[] };
+}
+
+function pickMimeType(): string {
+  const candidates = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"];
+  return candidates.find((t) => MediaRecorder.isTypeSupported(t)) ?? "";
+}
+
+/** Chrome's built-in recognition. Restarts itself: it stops on every silence. */
+class WebSpeechTranscriber implements Transcriber {
+  readonly backend = "webspeech" as const;
+  private recognition: SpeechRecognitionLike | null = null;
+  private stopped = false;
+
+  constructor(private readonly events: TranscriberEvents) {}
+
+  async start(): Promise<void> {
+    const speechWindow: SpeechCapableWindow = window;
+    const Ctor = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition;
+    if (!Ctor) throw new Error("This browser has no speech recognition. Use Chrome, or set a Deepgram key.");
+
+    this.stopped = false;
+    this.events.onStatus("connecting");
+
+    const rec = new Ctor();
+    rec.continuous = true;
+    rec.interimResults = false;
+    rec.lang = "en-US";
+    rec.onstart = () => this.events.onStatus("listening");
+    rec.onresult = (event) => {
+      for (let i = event.resultIndex; i < event.results.length; i += 1) {
+        const result = event.results[i];
+        if (!result.isFinal) continue;
+        const text = result[0].transcript.trim();
+        if (text) this.events.onFinal({ text, speaker: null });
+      }
+    };
+    rec.onerror = (e) => {
+      if (e.error === "no-speech" || e.error === "aborted") return;
+      this.events.onError(`Speech recognition: ${e.error}`);
+    };
+    rec.onend = () => {
+      if (this.stopped) return this.events.onStatus("stopped");
+      // Chrome ends the session on silence; restart so the room stays covered.
+      try {
+        rec.start();
+      } catch {
+        this.events.onStatus("failed");
+      }
+    };
+    this.recognition = rec;
+    rec.start();
+  }
+
+  stop(): void {
+    this.stopped = true;
+    this.recognition?.stop();
+    this.recognition = null;
+    this.events.onStatus("stopped");
+  }
+}
+
+export function createTranscriber(backend: TranscriptBackend, events: TranscriberEvents): Transcriber {
+  return backend === "deepgram" ? new DeepgramTranscriber(events) : new WebSpeechTranscriber(events);
+}
+
+type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
+
+/** Chrome exposes recognition under a prefix; neither name is in lib.dom. */
+interface SpeechCapableWindow extends Window {
+  SpeechRecognition?: SpeechRecognitionCtor;
+  webkitSpeechRecognition?: SpeechRecognitionCtor;
+}
+
+interface SpeechRecognitionLike {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  start: () => void;
+  stop: () => void;
+  onstart: (() => void) | null;
+  onend: (() => void) | null;
+  onerror: ((e: { error: string }) => void) | null;
+  onresult: ((e: SpeechRecognitionEventLike) => void) | null;
+}
+
+interface SpeechRecognitionEventLike {
+  resultIndex: number;
+  results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }>;
+}

@@ -11,6 +11,7 @@ import {
   Grid,
   Mic,
   MicOff,
+  Radio,
   StickyNote,
   Undo2,
 } from "lucide-react";
@@ -19,7 +20,10 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { SlideRenderer } from "@/components/stage/slide-renderer";
 import { AssetOverlayDrawer } from "@/components/stage/asset-overlay-drawer";
+import { TranscriptPanel } from "@/components/stage/transcript-panel";
 import { usePodium } from "@/context/podium-context";
+import { useSessionRecorder } from "@/lib/session/use-session-recorder";
+import type { SessionAction, TranscriptBackend } from "@/lib/session/types";
 
 const SpatialStageRig = dynamic(
   () =>
@@ -61,6 +65,7 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
     getStateSnapshot,
     interpretNaturalUtterance,
     lastCue,
+    transcriptLog,
     bumpRouteTransition,
   } = usePodium();
 
@@ -70,6 +75,26 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
   const [showMcpConsole, setShowMcpConsole] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [utteranceInput, setUtteranceInput] = useState("");
+  const [recordRoom, setRecordRoom] = useState(true);
+  const [showTranscript, setShowTranscript] = useState(true);
+  const [backend, setBackend] = useState<TranscriptBackend>("deepgram");
+
+  const slideForStamp = activeDeck.slides[currentSlideIndex] ?? activeDeck.slides[0];
+  const recorder = useSessionRecorder({
+    active: recordRoom && micListening,
+    deckId: activeDeck.id,
+    deckTitle: activeDeck.title,
+    slideIndex: currentSlideIndex,
+    slideTitle: slideForStamp?.title ?? "Untitled slide",
+    assetTitle: activeDeck.assets.find((a) => a.id === activeAssetId)?.title ?? null,
+    backend,
+  });
+
+  // Deepgram needs a key and a reachable network; Chrome's recognition needs
+  // neither. Fall back rather than lose the record of the room.
+  useEffect(() => {
+    if (recorder.status === "failed" && backend === "deepgram") setBackend("webspeech");
+  }, [recorder.status, backend]);
 
   // Sync route deckId and arm session microphone strictly while Present Mode is mounted
   useEffect(() => {
@@ -90,6 +115,19 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
   const endSession = () => {
     closeAsset("Session ended");
     setMicListening(false);
+    const actions: SessionAction[] = transcriptLog.map((cue) => ({
+      id: cue.id,
+      at: Date.parse(cue.timestamp) || 0,
+      utterance: cue.utterance,
+      toolCall: cue.toolCall,
+      slideIndex: currentSlideIndex,
+    }));
+    const savedId = recorder.finish(actions);
+    if (savedId) {
+      bumpRouteTransition(`NOTES // ${activeDeck.title}`);
+      router.push(`/notes/${savedId}`);
+      return;
+    }
     bumpRouteTransition(`STUDIO // ${activeDeck.title}`);
     router.push(`/studio/${activeDeck.id}`);
   };
@@ -170,6 +208,30 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
           <span className="border border-current px-2 py-0.5 font-mono text-xs">
             {formatClock(elapsed)}
           </span>
+
+          <button
+            type="button"
+            onClick={() => setRecordRoom((v) => !v)}
+            title={
+              recordRoom
+                ? "The room is being recorded for session notes. Click to stop."
+                : "Room recording is off; this session will produce no notes."
+            }
+            className={`inline-flex items-center gap-1.5 border px-2 py-0.5 font-mono text-[11px] uppercase ${
+              recorder.status === "listening"
+                ? "border-red-500 text-red-500"
+                : `${border} opacity-70`
+            }`}
+          >
+            <Radio className="h-3 w-3" />
+            {!recordRoom
+              ? "Room recording off"
+              : recorder.status === "listening"
+                ? "Recording room"
+                : recorder.status === "failed"
+                  ? "Recording unavailable"
+                  : "Starting recording"}
+          </button>
         </div>
 
         <div className="flex items-center gap-2">
@@ -197,6 +259,19 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
           >
             <Box className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">3D Rig</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowTranscript((v) => !v)}
+            className={`inline-flex h-8 items-center gap-1.5 border px-2.5 font-mono text-[11px] uppercase ${
+              showTranscript
+                ? "border-cobalt bg-cobalt text-white"
+                : `${border} hover:border-cobalt`
+            }`}
+          >
+            <Radio className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Transcript</span>
           </button>
 
           <button
@@ -241,7 +316,11 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
       <div className="grid flex-1 grid-cols-1 lg:grid-cols-12">
         <div
           className={`flex flex-col p-6 md:p-8 ${
-            showNotes || showMcpConsole ? "lg:col-span-8" : "lg:col-span-12"
+            showTranscript && (showNotes || showMcpConsole)
+              ? "lg:col-span-6"
+              : showTranscript || showNotes || showMcpConsole
+                ? "lg:col-span-9"
+                : "lg:col-span-12"
           }`}
         >
           {viewMode === "grid" ? (
@@ -347,6 +426,18 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
               </div>
             )}
           </aside>
+        )}
+
+        {showTranscript && (
+          <div className="flex lg:col-span-3">
+            <TranscriptPanel
+              utterances={recorder.utterances}
+              status={recorder.status}
+              error={recorder.error}
+              backend={recorder.backend}
+              dark={darkStage}
+            />
+          </div>
         )}
       </div>
 
