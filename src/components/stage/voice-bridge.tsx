@@ -46,7 +46,9 @@ export function VoiceBridge({ edits = null, roomSpeech = null }: { edits?: Retur
   // Play/pause belongs to the server: Podium has no "paused", and its demoPlaying flag is also set
   // by clicks, which would otherwise make the server block voice while nothing is playing.
   const media = useRef<StageState["media"]>("idle");
-  const [note, setNote] = useState("voice offline");
+  // Empty at mount: a bridge that has not connected yet is not a failure, and a
+  // permanent "voice offline" on stage reads as a broken product. Real drops flash.
+  const [note, setNote] = useState("");
   const [ambient, setAmbient] = useState(true);
   const noteTimer = useRef<ReturnType<typeof setTimeout>>();
 
@@ -105,7 +107,7 @@ export function VoiceBridge({ edits = null, roomSpeech = null }: { edits?: Retur
       // On (re)connect the page is the authority: send our deck and where we are.
       ws.onopen = () => { setNote(""); sendHello(); sendSync(); send({ type: "edited", undoable: editsRef.current?.undoable ?? 0 }); };
       // Ignore a superseded socket closing late (React StrictMode mounts twice in dev).
-      ws.onclose = () => { if (socket.current !== ws) return; setNote("voice offline"); if (!stopped) retry = setTimeout(connect, 1500); };
+      ws.onclose = () => { if (socket.current !== ws) return; flash("voice offline"); if (!stopped) retry = setTimeout(connect, 1500); };
       ws.onmessage = (e) => {
         const m: ServerMessage = JSON.parse(String(e.data));
         if (m.type === "error" && m.error) return flash(m.error);

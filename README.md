@@ -20,8 +20,9 @@ The vision is in [`project_vision.md`](project_vision.md). The full plan is in
 VoiceOS only passes along speech addressed to it, so notes need a second listener. Present mode
 records the room through Deepgram (Chrome's speech recognition as fallback), stamps every finished
 sentence with the slide that was on screen, and saves the session. Ending the presentation opens
-`/notes/<id>`: one Claude pass turns the tagged transcript into a summary, points per slide,
-questions with the unanswered ones flagged, objections, commitments, and a follow-up email draft.
+`/notes/<id>`, which writes itself up on arrival: one Claude pass turns the tagged transcript into
+a summary, points per slide, questions with the unanswered ones flagged, objections, commitments,
+and a follow-up email draft. The transcript is also downloadable as a timestamped text file.
 
 Needs `DEEPGRAM_API_KEY` (a Member-or-higher key: the browser gets a short-lived token, never the
 key) alongside the existing `TERMINALX26_API_KEY`, which the notes pass uses. Press `T` in present
