@@ -24,7 +24,7 @@ A sample deck you can drive with your voice through VoiceOS. One folder, no depe
 2. Open **http://127.0.0.1:4317** in Chrome and make it fullscreen. The deck only shows while
    VoiceOS is running the integration.
 3. Talk, either way:
-   - **Wake word, no keys:** in Podium's Present mode, just say "Jarvis, next slide",
+   - **Wake word, no keys:** in Decklin's Present mode, just say "Jarvis, next slide",
      "Jarvis, pull up the metrics". Chrome listens (allow the mic once); only speech containing
      "Jarvis" counts. L toggles it. VoiceOS 0.1.43 has wake-word code but never starts it, so
      this lane is ours.
@@ -35,9 +35,9 @@ After editing any file: `bun deploy.ts`, toggle the app off and on in VoiceOS, t
 Without VoiceOS (keyboard and "Jarvis", e.g. for frontend work): `bun standalone.ts`. Don't run it while
 the VoiceOS integration is on, since both want port 4317.
 
-## Web app bridge (Podium)
+## Web app bridge (Decklin)
 
-Podium's Present mode mounts `src/components/stage/voice-bridge.tsx`, which connects to
+Decklin's Present mode mounts `src/components/stage/voice-bridge.tsx`, which connects to
 `ws://127.0.0.1:4317/ws` (allowed origins: this server's own page, `localhost:3000`, plus any in
 `STAGE_ORIGINS`). Messages:
 
@@ -75,15 +75,15 @@ It holds real transcripts, so it stays on this Mac (`*.jsonl` is git-ignored).
 ## Safety
 
 - Voice can only change what's on our deck: tools and the hook accept slide numbers/titles and asset
-  names from the active deck (Podium's, via `hello`, or `deck.json`). No URLs, paths or shell.
-- The deck socket accepts our own page, Podium on `localhost:3000`, and `STAGE_ORIGINS`; it binds to
+  names from the active deck (Decklin's, via `hello`, or `deck.json`). No URLs, paths or shell.
+- The deck socket accepts our own page, Decklin on `localhost:3000`, and `STAGE_ORIGINS`; it binds to
   localhost. Anything served on port 3000 while VoiceOS runs can move slides. A local program can
   fake the origin; the most it can do is the same.
 - Deck text reaching the agent is capped and flattened (titles 80 chars, 3 aliases per asset in the
   agent's context). Only present decks you trust: an imported deck's titles become agent input.
-- Audio: VoiceOS streams the mic to its own speech provider. Wake-word listening (on in Podium's
+- Audio: VoiceOS streams the mic to its own speech provider. Wake-word listening (on in Decklin's
   Present mode, L toggles it) uses Chrome's recognition, which sends audio to Google.
 - When the deck page is closed, the hook does nothing, nothing is logged, and VoiceOS behaves as normal.
   **Close the deck tab when the talk ends**: while it's open, short words like "pause" or "next" belong to the deck.
-- For the pitch: use overlay assets (Chrome blocks popups opened by voice), and run Podium as a
+- For the pitch: use overlay assets (Chrome blocks popups opened by voice), and run Decklin as a
   production build (`npm run build && npm start`) so no dev overlay can cover the slides.
