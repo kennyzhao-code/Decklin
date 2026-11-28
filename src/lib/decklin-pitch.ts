@@ -157,8 +157,10 @@ const SLIDES: SlideInput[] = [
   {
     id: "dk-05",
     section: "PRACTICE",
-    // Deliberate mistakes for the live-edit demo: "you're" and an oversized title.
+    // Deliberate mistakes for the live-edit demo: the "you're" typo, an oversized title and a loud
+    // yellow background. "Decklin, fix the typo and change the background to white" fixes them live.
     title: "Fix you're slides while you practice",
+    background: "#FFE45C",
     elements: [
       label("dk-05-label", "PRACTICE OUT LOUD"),
       text("dk-05-title", 6, 13, 88, 30, "Fix you're slides while you practice.", 76, { fontFamily: "display" }),
@@ -222,7 +224,7 @@ const SLIDES: SlideInput[] = [
  * Bump when this deck changes in code: browsers that already saved it get the new version on
  * their next load (replacing their copy, live edits included). Deleted copies stay deleted.
  */
-export const DECKLIN_PITCH_REVISION = 2;
+export const DECKLIN_PITCH_REVISION = 3;
 
 export const DECKLIN_PITCH_DECK: PitchDeck = {
   id: "decklin-60s-pitch",
