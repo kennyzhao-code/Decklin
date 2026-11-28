@@ -6,8 +6,11 @@
 // - Applies each state the server sends ("next slide", "pull up the metrics", ...) through the
 //   normal Podium actions, so undo, the cue log and popups behave as if clicked.
 // - Reports local navigation (keys, clicks) back, so voice always starts from what's on screen.
-// Renders nothing. If the voice server isn't running it just keeps retrying quietly.
-import { useEffect, useRef } from "react";
+// - Wake-word listening (on in Present; L toggles): Chrome transcribes the talk and the server acts
+//   only on speech that starts with "Decklin" ("Decklin, next slide"). VoiceOS 0.1.43 never starts its own
+//   wake-word listener, so this is how no-shortcut control works. VoiceOS push-to-talk still works.
+// Shows nothing unless voice is offline or a command failed (one dim line, bottom-right).
+import { useEffect, useRef, useState } from "react";
 import { usePodium } from "@/context/podium-context";
 
 const STAGE_WS = process.env.NEXT_PUBLIC_STAGE_WS ?? "ws://127.0.0.1:4317/ws";
@@ -23,14 +26,26 @@ type SpeechRec = {
   start: () => void;
   abort: () => void;
 };
-type StageState ={ slide: number; asset: string | null; media: "idle" | "playing" | "paused" };
-type ServerMessage = { type: string; state?: StageState; cmd?: { type: string } | null; heard?: string | null };
+type StageState = { slide: number; asset: string | null; media: "idle" | "playing" | "paused" };
+type ServerMessage = { type: string; state?: StageState; cmd?: { type: string } | null; heard?: string | null; error?: string };
 
 export function VoiceBridge() {
   const podium = usePodium();
   const latest = useRef(podium);
   latest.current = podium;
   const socket = useRef<WebSocket | null>(null);
+  // Play/pause belongs to the server: Podium has no "paused", and its demoPlaying flag is also set
+  // by clicks, which would otherwise make the server block voice while nothing is playing.
+  const media = useRef<StageState["media"]>("idle");
+  const [note, setNote] = useState("voice offline");
+  const [ambient, setAmbient] = useState(true);
+  const noteTimer = useRef<ReturnType<typeof setTimeout>>();
+
+  const flash = (text: string) => {
+    setNote(text);
+    clearTimeout(noteTimer.current);
+    noteTimer.current = setTimeout(() => setNote((n) => (n === text ? "" : n)), 3000);
+  };
 
   const send = (msg: unknown) => {
     if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(JSON.stringify(msg));
@@ -49,12 +64,16 @@ export function VoiceBridge() {
 
   const sendSync = () => {
     const p = latest.current;
-    send({ type: "sync", state: { slide: p.currentSlideIndex, asset: p.activeAssetId, media: p.demoPlaying ? "playing" : "idle" } });
+    if (!p.activeAssetId) media.current = "idle";
+    send({ type: "sync", state: { slide: p.currentSlideIndex, asset: p.activeAssetId, media: media.current } });
   };
 
   // Make the screen match the server's state, using Podium's own actions.
   const apply = (target: StageState, label: string) => {
     const p = latest.current;
+    // An id this deck doesn't have (another tab sent a different deck): never let Podium guess.
+    if (target.asset && !p.activeDeck.assets.some((a) => a.id === target.asset)) return;
+    media.current = target.media;
     const slideChanged = target.slide !== p.currentSlideIndex;
     if (slideChanged) p.goToSlide(target.slide, label); // also closes any open asset
     if (target.asset && (slideChanged || target.asset !== p.activeAssetId)) p.openAsset(target.asset, label);
@@ -69,10 +88,12 @@ export function VoiceBridge() {
       const ws = new WebSocket(STAGE_WS);
       socket.current = ws;
       // On (re)connect the page is the authority: send our deck and where we are.
-      ws.onopen = () => { sendHello(); sendSync(); };
-      ws.onclose = () => { if (!stopped) retry = setTimeout(connect, 1500); };
+      ws.onopen = () => { setNote(""); sendHello(); sendSync(); };
+      // Ignore a superseded socket closing late (React StrictMode mounts twice in dev).
+      ws.onclose = () => { if (socket.current !== ws) return; setNote("voice offline"); if (!stopped) retry = setTimeout(connect, 1500); };
       ws.onmessage = (e) => {
         const m: ServerMessage = JSON.parse(String(e.data));
+        if (m.type === "error" && m.error) return flash(m.error);
         // Only act on real commands; the "connect" snapshot would undo our own sync.
         if (m.type === "state" && m.state && m.cmd) apply(m.state, m.heard ?? `VoiceOS: ${m.cmd.type}`);
       };
@@ -85,44 +106,54 @@ export function VoiceBridge() {
   // New or edited deck -> resend it. Local navigation -> report it (a no-op on the server when it
   // already matches, e.g. right after we applied a voice command).
   useEffect(sendHello, [podium.activeDeck]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(sendSync, [podium.currentSlideIndex, podium.activeAssetId, podium.demoPlaying]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(sendSync, [podium.currentSlideIndex, podium.activeAssetId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Always-on listening: while the mic is armed (Present mode arms it; L toggles it), Chrome's
-  // speech recognition hears the talk and sends each finished phrase to the server, which acts only
-  // on explicit commands ("…next slide", "pull up the metrics"). No shortcut or wake word needed.
-  // Note: Chrome sends this audio to Google for recognition.
+  // Wake-word listening (while Present's mic is armed; L toggles): Chrome's speech recognition sends
+  // each finished phrase to the server, which ignores anything not addressed to "Decklin".
+  // Chrome sends this audio to Google for recognition.
   useEffect(() => {
-    if (!podium.micListening) return;
+    if (!ambient || !podium.micListening) return;
     const w = window as unknown as { SpeechRecognition?: new () => SpeechRec; webkitSpeechRecognition?: new () => SpeechRec };
     const Recognition = w.SpeechRecognition ?? w.webkitSpeechRecognition;
-    if (!Recognition) return; // not Chrome: push-to-talk through VoiceOS still works
+    if (!Recognition) { flash("wake word needs Chrome"); setAmbient(false); return; }
     let active = true;
+    let fails = 0; // consecutive sessions that ended in an error: back off restarts
     const rec = new Recognition();
     rec.continuous = true;
     rec.interimResults = false;
     rec.lang = "en-US";
     rec.onresult = (e) => {
+      fails = 0;
       for (let i = e.resultIndex; i < e.results.length; i++) {
         if (e.results[i].isFinal) send({ type: "heard", text: e.results[i][0].transcript });
       }
     };
-    rec.onerror = (e) => { if (e.error === "not-allowed" || e.error === "service-not-allowed") active = false; };
-    // Chrome ends sessions after silence or about a minute: restart while still armed.
-    rec.onend = () => { if (active) setTimeout(() => { if (active) try { rec.start(); } catch {} }, 250); };
+    rec.onerror = (e) => {
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") { active = false; setAmbient(false); flash("microphone blocked"); }
+      else if (e.error === "network") { fails++; flash("wake word needs internet"); }
+      else if (e.error === "audio-capture") { fails++; flash("no microphone"); }
+    };
+    // Chrome ends sessions after silence or about a minute: restart while still on.
+    rec.onend = () => { if (active) setTimeout(() => { if (active) try { rec.start(); } catch {} }, Math.min(250 * 2 ** fails, 8000)); };
     try { rec.start(); } catch {}
+    flash("listening for “Decklin”");
     return () => { active = false; rec.abort(); };
-  }, [podium.micListening]);
+  }, [ambient, podium.micListening]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // L mutes/unmutes always-on listening.
+  // L toggles wake-word listening.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = document.activeElement?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key.toLowerCase() === "l") latest.current.setMicListening(!latest.current.micListening);
+      if (e.key.toLowerCase() === "l") setAmbient((on) => { if (on) flash("not listening for “Decklin”"); return !on; });
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return null;
+  return note ? (
+    <div className="pointer-events-none fixed bottom-1 right-2 z-50 font-mono text-[10px] opacity-60" aria-live="polite">
+      {note}
+    </div>
+  ) : null;
 }

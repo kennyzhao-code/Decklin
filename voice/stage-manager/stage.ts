@@ -218,7 +218,8 @@ export function startStage(attempt = 0) {
             if (msg.type === "media_ended") return mediaEnded();
             if (msg.type === "hello") return setDeck(msg.deck);
             if (msg.type === "sync") return syncFromPage(msg.state);
-            if (msg.type === "heard") return onHeard(clip(msg.text, 300));
+            // Keep the END of long phrases: the wake word and command usually come last.
+            if (msg.type === "heard") return onHeard(clip(msg.text, 4000).slice(-300));
             if (msg.type === "cmd") dispatch(msg.cmd as Cmd, "keyboard");
           } catch (e) {
             ws.send(JSON.stringify({ type: "error", error: (e as Error).message }));

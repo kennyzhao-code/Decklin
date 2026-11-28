@@ -1,4 +1,6 @@
-# TerminalX26 hackathon: voice-controlled pitch assistant
+# Decklin — AI Stage Assistant
+
+TerminalX26 hackathon project: a voice-controlled pitch assistant.
 
 A personal AI stage manager for presenters. You talk; your slides, sheets and demo follow.
 The vision is in [`project_vision.md`](project_vision.md). The full plan is in
@@ -9,7 +11,7 @@ The vision is in [`project_vision.md`](project_vision.md). The full plan is in
 | Area | Owner | Where | Status |
 |---|---|---|---|
 | **Voice + agent** | Sparsh | `voice/` | Working end to end by voice in VoiceOS |
-| **Web app (Podium)** | Kenny, Andy | repo root (Next.js) | Initial design; voice bridge in `src/components/stage/voice-bridge.tsx` |
+| **Web app (Decklin)** | Kenny, Andy | repo root (Next.js) | Initial design; voice bridge in `src/components/stage/voice-bridge.tsx` |
 | **Session notes** (proposed) | Andy | `project_vision.md` | Needs a transcript source, see "Findings" |
 | Deck content, metrics sheet, demo video, demo script | Anyone free | | Open |
 
@@ -32,7 +34,7 @@ receive `cmd` messages, render them, and report state. `voice/stage-manager/deck
 throwaway stand-in that already speaks a simplified version of it. Use it as a reference, and
 replace it.
 
-## Web app: Podium (repo root)
+## Web app: Decklin (repo root)
 
 Next.js app by the frontend team. Next.js web application for authoring/importing presentations, binding external browser assets (spreadsheets, demos, URLs, videos), and running hands-free live sessions via VoiceOS / MCP tools.
 
@@ -49,11 +51,11 @@ Open `http://localhost:3000`.
 
 - `/` — **Decks Workspace**: Local presentation library (`localStorage` persisted), blank deck creation, Three.js 3D file ingestion dropzone (`.md`, `.html`, `.json`, `.pdf`, slide images), and 3D deck preview.
 - `/studio/[deckId]` — **Deck & Asset Studio**: 3-pane editor with slide reordering, inline editing (standard layouts, image slides, and custom HTML artifact slides), callout stats, speaker notes, topic keywords, CSV/URL asset registration (`overlay` iframe vs `popup` child browser window), and 2D/3D stage preview.
-- `/present/[deckId]` — **Live Present Mode**: Full-viewport presentation stage. Arms session mic state exclusively on entry and disarms on exit. Includes slide grid (`G`), speaker notes (`N`), 3D spatial view, `HEARD → ACTION` tally with Undo (`Z`), and live `window.__PODIUM_MCP__` state inspection.
+- `/present/[deckId]` — **Live Present Mode**: Full-viewport presentation stage. Arms session mic state exclusively on entry and disarms on exit. Includes slide grid (`G`), speaker notes (`N`), 3D spatial view, `Last cue` tally with Undo (`Z`), and live `window.__DECKLIN_MCP__` state inspection.
 
 ### VoiceOS / MCP Client Hook
 
-While in Present Mode (or anywhere inside `PodiumProvider`), external WebSocket/VoiceOS bridges can invoke `window.__PODIUM_MCP__`:
+While in Present Mode (or anywhere inside `PodiumProvider`), external WebSocket/VoiceOS bridges can invoke `window.__DECKLIN_MCP__`:
 - `next_slide()` / `prev_slide()` / `go_to_slide(indexOrTopic)`
 - `open_asset(keyOrAlias)` / `close_asset()` / `play_demo(keyOrAlias)`
 - `undo()` / `get_state()` / `utterance(naturalSpeechText)`
