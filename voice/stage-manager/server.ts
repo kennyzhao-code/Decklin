@@ -35,6 +35,9 @@ const PATTERNS: Array<[RegExp, (m: RegExpMatchArray) => Cmd]> = [
   [/^go back$/, () => (state.asset ? { type: "CLOSE" } : { type: "PREV" })],
   [/^((go to )?(the )?previous( slide)?|go back (a slide|one( slide)?)|back one( slide)?)$/, () => ({ type: "PREV" })],
   [/^(go |jump |skip )?(to )?slide (number )?(\d+|one|two|three|four|five|six|seven|eight|nine|ten)$/, (m) => ({ type: "GOTO", slide: NUM[m[4]] ?? Number(m[4]) })],
+  // Live test: "go back to the first slide" was read as "go back" (previous slide).
+  [/^((go|jump|skip|head) )?(back )?(to )?(the )?((first|opening) slide|beginning|start)$/, () => ({ type: "GOTO", slide: 1 })],
+  [/^((go|jump|skip|head) )?(to )?(the )?(last|final) slide$/, () => ({ type: "GOTO", slide: deck.slides.length })],
   [/^((play|start|roll|run)( the)? (demo video|demo|video)|play( it)?|resume)$/, () => ({ type: "MEDIA", action: "play" })],
   [/^(pause|stop)( it| that| the (demo|video))?$/, () => ({ type: "MEDIA", action: "pause" })],
   [/^undo( that)?$/, () => ({ type: "UNDO" })],
