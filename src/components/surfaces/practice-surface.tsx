@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { SlideRenderer } from "@/components/stage/slide-renderer";
 import { AssetOverlayDrawer } from "@/components/stage/asset-overlay-drawer";
+import { VoiceBridge } from "@/components/stage/voice-bridge";
 import { usePodium } from "@/context/podium-context";
 
 const SpatialStageRig = dynamic(
@@ -157,6 +158,7 @@ export function PracticeSurface({ deckId }: PracticeSurfaceProps) {
 
   return (
     <div className={`flex min-h-screen w-full flex-col ${shell}`}>
+      <VoiceBridge />
       {/* Practice Rehearsal Top Bar */}
       <header
         className={`flex h-14 shrink-0 items-center justify-between border-b ${border} bg-white/5 px-4 sm:px-6`}
