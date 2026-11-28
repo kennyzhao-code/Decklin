@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight, Maximize2, Mic, Minimize2, Radio, Sparkles, X } from "lucide-react";
 import { SlideRenderer } from "@/components/stage/slide-renderer";
+import { SlideTransitionStage } from "@/components/stage/slide-transition";
 import { AssetOverlayDrawer } from "@/components/stage/asset-overlay-drawer";
 import { TranscriptPanel } from "@/components/stage/transcript-panel";
 import { VoiceBridge } from "@/components/stage/voice-bridge";
@@ -249,19 +250,25 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
           />
         ) : (
           activeSlide && (
-            <SlideRenderer
-              slide={activeSlide}
-              totalSlides={activeDeck.slides.length}
-              linkedAsset={slideLinkedAsset}
-              onTriggerLinkedAsset={() => {
-                if (!slideLinkedAsset) return;
-                if (slideLinkedAsset.kind === "demo") {
-                  playDemo(slideLinkedAsset.key);
-                } else {
-                  openAsset(slideLinkedAsset.id);
-                }
-              }}
-            />
+            <SlideTransitionStage
+              stageKey={activeSlide.id}
+              index={currentSlideIndex}
+              transition={activeSlide.transition}
+            >
+              <SlideRenderer
+                slide={activeSlide}
+                totalSlides={activeDeck.slides.length}
+                linkedAsset={slideLinkedAsset}
+                onTriggerLinkedAsset={() => {
+                  if (!slideLinkedAsset) return;
+                  if (slideLinkedAsset.kind === "demo") {
+                    playDemo(slideLinkedAsset.key);
+                  } else {
+                    openAsset(slideLinkedAsset.id);
+                  }
+                }}
+              />
+            </SlideTransitionStage>
           )
         )}
         </div>

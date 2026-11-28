@@ -46,3 +46,46 @@
     color: #FFFFFF;
   }
 }
+
+/* Slide transitions (see components/stage/slide-transition.tsx).
+   --slide-dir is 1 when moving forward through the deck and -1 when going back. */
+@keyframes slide-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes slide-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes slide-push-in {
+  from { transform: translateX(calc(var(--slide-dir, 1) * 100%)); }
+  to { transform: translateX(0); }
+}
+@keyframes slide-push-out {
+  from { transform: translateX(0); }
+  to { transform: translateX(calc(var(--slide-dir, 1) * -100%)); }
+}
+@keyframes slide-zoom-in {
+  from { opacity: 0; transform: scale(0.9); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes slide-zoom-out {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(1.1); }
+}
+@keyframes slide-wipe-in {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+@keyframes slide-wipe-in-rev {
+  from { clip-path: inset(0 0 0 100%); }
+  to { clip-path: inset(0 0 0 0); }
+}
+@keyframes slide-flip-in {
+  from { transform: perspective(1600px) rotateY(calc(var(--slide-dir, 1) * 90deg)); }
+  to { transform: perspective(1600px) rotateY(0deg); }
+}
+@keyframes slide-flip-out {
+  from { transform: perspective(1600px) rotateY(0deg); }
+  to { transform: perspective(1600px) rotateY(calc(var(--slide-dir, 1) * -90deg)); }
+}

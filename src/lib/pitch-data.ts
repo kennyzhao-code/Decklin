@@ -34,7 +34,23 @@ export interface PitchSlide {
   elements?: SlideElement[];
   /** Canvas background color. */
   background?: string;
+  /**
+   * Animation played when moving forward onto this slide (and, reversed, when stepping back
+   * off it). Missing means "none".
+   */
+  transition?: SlideTransition;
 }
+
+export type SlideTransition = "none" | "fade" | "push" | "zoom" | "wipe" | "flip";
+
+export const SLIDE_TRANSITIONS: { value: SlideTransition; label: string; hint: string }[] = [
+  { value: "none", label: "None", hint: "Cut straight to the slide" },
+  { value: "fade", label: "Fade", hint: "Cross-fade between slides" },
+  { value: "push", label: "Push", hint: "New slide pushes the old one aside" },
+  { value: "zoom", label: "Zoom", hint: "Old slide zooms away, new one settles in" },
+  { value: "wipe", label: "Wipe", hint: "New slide is revealed edge to edge" },
+  { value: "flip", label: "Flip", hint: "Slide turns over like a card" },
+];
 
 /**
  * Canvas element geometry is in percent of the slide (0-100), so a slide looks the same at
