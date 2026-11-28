@@ -75,7 +75,8 @@ It holds real transcripts, so it stays on this Mac (`*.jsonl` is git-ignored).
 ## Switching to other apps
 
 "Decklin, open the Excel sheet" brings Microsoft Excel (already open with your workbook) to the front;
-"Decklin, back to the slides" returns to the window you were presenting from. Also Word and
+"Decklin, back to the slides" (or "open Chrome", "back to the browser", "close Excel") returns to the
+window you were presenting from. The deck flashes "Excel…" at once so you know it heard you. Also Word and
 PowerPoint. While you're in Excel, any slide command ("Decklin, next slide") returns to the deck first.
 
 - Allowlist only (`APPS` in `server.ts`). The server only *focuses* an app (`open -b <bundle id>`) and

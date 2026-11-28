@@ -60,7 +60,12 @@ const APPS = [
 ];
 const appNamed = (s: string) => APPS.find((a) => a.aliases.some((n) => n === strip(s) || n === s));
 
+// Ways presenters say "take me back to the deck" from another app (live test: "open Chrome",
+// "go back to Chrome"). "Back to the slides" is the CLOSE pattern, which also returns when away.
+const RETURN_RE = /^((go |come |head |switch )?back to (the )?(chrome|browser|deck|presentation|slide deck)|(open|go to|switch to|show|bring up) (google )?chrome|(back to )?(the )?browser|close (the )?(excel|word|powerpoint)( sheet| file| workbook| doc)?)$/;
+
 export const matchFixed = (s: string): Cmd | null => {
+  if (RETURN_RE.test(s)) return { type: "RETURN" };
   for (const [re, make] of PATTERNS) { const m = s.match(re); if (m) return make(m); }
   const target = s.match(OPEN_RE)?.[1] ?? s.match(GOTO_RE)?.[1];
   if (!target) return null;
@@ -115,6 +120,16 @@ export function pageVisibility(hidden: boolean) {
 // Every voice command goes through here (hook and wake word). Desktop switches are handled here;
 // everything else is a deck change in dispatch().
 function run(cmd: Cmd, source: string, heard: string) {
+  if (cmd.type === "RETURN") {
+    // Not in another app but a sheet/demo is open on the deck: "back to the presentation" closes it.
+    if (!away && state.asset) return dispatch({ type: "CLOSE" }, source, heard);
+    // Back to the deck's window, whether or not we switched away (harmless if it's already in front).
+    const target = away?.returnTo ?? DECK_BROWSER;
+    log("app_return", { source, heard, from: away?.app ?? null, returnTo: target });
+    away = null;
+    if (frontBundle() !== target) focusApp(target, "the slides", heard);
+    return;
+  }
   if (cmd.type === "APP") {
     const app = APPS.find((a) => a.name === cmd.app)!;
     // Never launch: a cold Excel shows its start screen (maybe a sign-in) in front of the room.
@@ -127,6 +142,8 @@ function run(cmd: Cmd, source: string, heard: string) {
     const returnTo = away?.returnTo ?? (front && !APPS.some((a) => a.bundle === front) ? front : DECK_BROWSER);
     away = { app: app.name, returnTo };
     focusApp(app.bundle, app.name, heard);
+    // Instant, quiet acknowledgement on the deck: the screen switch itself can take a second.
+    notifyPage({ type: "error", error: `${app.name}…`, heard });
     log("app_switch", { source, heard, app: app.name, returnTo });
     return;
   }
@@ -168,7 +185,7 @@ function resolve(heard: string): Cmd | null {
 }
 
 const allowedDuringDemo = (cmd: Cmd | null) =>
-  !!cmd && (cmd.type === "CLOSE" || cmd.type === "UNDO" || (cmd.type === "MEDIA" && cmd.action === "pause"));
+  !!cmd && (cmd.type === "CLOSE" || cmd.type === "RETURN" || cmd.type === "UNDO" || (cmd.type === "MEDIA" && cmd.action === "pause"));
 
 function transcriptHook(p: { transcript?: string }) {
   const heard = String(p.transcript ?? "");

@@ -25,7 +25,8 @@ export type Cmd =
   | { type: "CLOSE" }
   | { type: "MEDIA"; action: "play" | "pause" | "restart" }
   | { type: "UNDO" }
-  | { type: "APP"; app: string }; // bring an allowlisted desktop app to the front (server.ts)
+  | { type: "APP"; app: string } // bring an allowlisted desktop app to the front (server.ts)
+  | { type: "RETURN" }; // bring the deck's window back to the front (server.ts)
 
 type Media = "idle" | "playing" | "paused";
 type State = { slide: number; asset: string | null; media: Media };
