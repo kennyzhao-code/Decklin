@@ -129,10 +129,20 @@ const remember = (cmd: Cmd, heard: string, source: string) => {
 function ambient(heard: string) {
   if (!pageConnected()) return;
   const parts = heard.split(WAKE);
-  if (parts.length < 2) return; // no wake word: not addressed to us
+  if (parts.length < 2) {
+    // Not addressed to us. Log only phrases that would have been a command with the wake word, so
+    // a misheard "Jarvis" ("Travis, go back") shows up for tuning; ordinary talk is never logged.
+    if (resolve(heard)) log("wake_missing", { heard });
+    return;
+  }
   const command = parts[parts.length - 1].replace(/^[\s,.:!?-]+/, "").trim();
   const cmd = command ? resolve(command) : null;
-  if (!cmd) return log("wake_ignored", { heard: command });
+  if (!cmd) {
+    log("wake_ignored", { heard: command });
+    // The presenter meant this for us: say so quietly on the deck instead of doing nothing.
+    if (command) notifyPage({ type: "error", error: `didn't catch “${command.slice(0, 40)}”`, heard: command });
+    return;
+  }
   const why = state.media === "playing" && !allowedDuringDemo(cmd) ? "demo playing"
     : isDuplicate(cmd, command, "ambient") ? "duplicate" : null;
   if (why) return log("wake_blocked", { heard: command, why });
