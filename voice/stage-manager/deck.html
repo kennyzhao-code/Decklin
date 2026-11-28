@@ -129,12 +129,6 @@ function connect() {
     const m = JSON.parse(e.data);
     if (m.type === "error") return pill(esc(m.error), true);
     if (m.type !== "state") return;
-    // A restarted server starts at slide 1: put it back where the room was looking.
-    if (m.boot) {
-      const restarted = boot && m.boot !== boot;
-      boot = m.boot;
-      if (restarted && state && state.slide !== m.state.slide) return cmd({ type: "GOTO", slide: state.slide + 1 });
-    }
     const prevMedia = state?.media;
     state = m.state;
     if (m.cmd?.type === "MEDIA" && m.cmd.action === "restart") demoPos = 0;
