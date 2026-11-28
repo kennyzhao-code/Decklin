@@ -1,12 +1,15 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Maximize2, Mic, Minimize2, Undo2, X } from "lucide-react";
+import { Maximize2, Mic, Minimize2, Radio, Undo2, X } from "lucide-react";
 import { SlideRenderer } from "@/components/stage/slide-renderer";
 import { AssetOverlayDrawer } from "@/components/stage/asset-overlay-drawer";
+import { TranscriptPanel } from "@/components/stage/transcript-panel";
 import { VoiceBridge } from "@/components/stage/voice-bridge";
 import { usePodium } from "@/context/podium-context";
+import { useSessionRecorder } from "@/lib/session/use-session-recorder";
+import type { SessionAction, TranscriptBackend } from "@/lib/session/types";
 
 interface PresentSurfaceProps {
   deckId?: string;
@@ -36,7 +39,50 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
     undoLastAction,
     canUndo,
     lastCue,
+    transcriptLog,
   } = usePodium();
+
+  const [recordRoom, setRecordRoom] = useState(true);
+  // Debug surface, not a stage surface: recording runs either way.
+  const [showTranscript, setShowTranscript] = useState(false);
+  const [backend, setBackend] = useState<TranscriptBackend>("deepgram");
+
+  // Recognition hints. Proper nouns and product terms earn their slot; common
+  // short words waste it.
+  const keyterms = useMemo(() => {
+    const seen = new Set<string>();
+    return [
+      activeDeck.title,
+      ...activeDeck.slides.flatMap((s) => [s.title, ...s.topicKeywords]),
+      ...activeDeck.assets.flatMap((a) => [a.title, a.key, ...a.voiceAliases]),
+    ]
+      .map((t) => t.trim())
+      .filter((t) => {
+        const key = t.toLowerCase();
+        if (t.length < 4 || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .slice(0, 100);
+  }, [activeDeck]);
+
+  const slideForStamp = activeDeck.slides[currentSlideIndex] ?? activeDeck.slides[0];
+  const recorder = useSessionRecorder({
+    active: recordRoom && micListening,
+    deckId: activeDeck.id,
+    deckTitle: activeDeck.title,
+    slideIndex: currentSlideIndex,
+    slideTitle: slideForStamp?.title ?? "Untitled slide",
+    assetTitle: activeDeck.assets.find((a) => a.id === activeAssetId)?.title ?? null,
+    backend,
+    keyterms,
+  });
+
+  // Deepgram needs a key and a reachable network; Chrome's recognition needs
+  // neither. Fall back rather than lose the record of the room.
+  useEffect(() => {
+    if (recorder.status === "failed" && backend === "deepgram") setBackend("webspeech");
+  }, [recorder.status, backend]);
 
   const [isFullscreen, setIsFullscreen] = useState(false);
 
@@ -74,7 +120,17 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
     if (document.fullscreenElement) {
       document.exitFullscreen().catch(() => {});
     }
-    router.push(`/studio/${activeDeck.id}`);
+    const actions: SessionAction[] = transcriptLog.map((cue) => ({
+      id: cue.id,
+      at: Date.parse(cue.timestamp) || 0,
+      utterance: cue.utterance,
+      toolCall: cue.toolCall,
+      slideIndex: currentSlideIndex,
+    }));
+    // A session with speech in it is worth reading back; otherwise go where the
+    // presenter came from.
+    const savedId = recorder.finish(actions);
+    router.push(savedId ? `/notes/${savedId}` : `/studio/${activeDeck.id}`);
   };
 
   const toggleFullscreen = () => {
@@ -107,6 +163,9 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
       } else if (e.key.toLowerCase() === "f") {
         e.preventDefault();
         toggleFullscreen();
+      } else if (e.key.toLowerCase() === "t") {
+        e.preventDefault();
+        setShowTranscript((v) => !v);
       }
     };
     window.addEventListener("keydown", handler);
@@ -129,7 +188,8 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
       <VoiceBridge />
 
       {/* Full-Screen Live Slide or Summoned Asset */}
-      <div className="relative flex-1 overflow-hidden">
+      <div className="relative flex flex-1 gap-4 overflow-hidden">
+        <div className="relative flex-1 overflow-hidden">
         {activeAsset ? (
           <AssetOverlayDrawer
             asset={activeAsset}
@@ -154,6 +214,19 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
             />
           )
         )}
+        </div>
+
+        {showTranscript && (
+          <div className="hidden w-80 shrink-0 bg-white/95 text-ink lg:flex">
+            <TranscriptPanel
+              utterances={recorder.utterances}
+              status={recorder.status}
+              error={recorder.error}
+              backend={recorder.backend}
+              dark={false}
+            />
+          </div>
+        )}
       </div>
 
       {/* Discreet Minimal Floating Corner Pill (No fluff, read-only live stage) */}
@@ -162,6 +235,30 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
           <Mic className="h-3.5 w-3.5" />
           <span>{micListening ? "Live" : "Paused"}</span>
         </span>
+
+        <button
+          type="button"
+          onClick={() => setRecordRoom((v) => !v)}
+          title={
+            recordRoom
+              ? "The room is being recorded for session notes. Click to stop. Press T for the transcript."
+              : "Room recording is off; this session will produce no notes."
+          }
+          className={`inline-flex items-center gap-1.5 border-l border-rule pl-2 font-sans text-xs ${
+            recorder.status === "listening" ? "text-red-600" : "text-ink-muted hover:text-ink"
+          }`}
+        >
+          <Radio className="h-3.5 w-3.5" />
+          <span>
+            {!recordRoom
+              ? "Not recording"
+              : recorder.status === "listening"
+                ? "Recording"
+                : recorder.status === "failed"
+                  ? "No transcript"
+                  : "Starting"}
+          </span>
+        </button>
 
         {lastCue && (
           <span className="hidden max-w-[220px] truncate border-l border-rule pl-2 font-sans text-xs text-ink-muted sm:inline">
