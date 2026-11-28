@@ -14,7 +14,7 @@ interface PresentSurfaceProps {
 
 /**
  * Locked-down, true full-screen live presentation mode.
- * Zero editing controls, zero sidebars, zero fluff — just the stage and a minimal corner HUD.
+ * Zero editing controls, zero sidebars, zero fluff — just the stage, VoiceBridge, and a minimal corner HUD.
  */
 export function PresentSurface({ deckId }: PresentSurfaceProps) {
   const router = useRouter();
@@ -85,7 +85,7 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
     }
   };
 
-  // Strictly navigation + undo + exit keyboard controls (no editing shortcuts)
+  // Strictly navigation (including clicker PageDown/PageUp) + undo + fullscreen keyboard controls
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       // Clickers send PageDown/PageUp.
@@ -99,10 +99,9 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
         if (activeAssetId) {
           e.preventDefault();
           closeAsset();
-        } else if (!document.fullscreenElement) {
-          e.preventDefault();
-          exitPresentation();
         }
+        // Esc never ends the session: voice may have just closed the asset, and a second Esc in
+        // front of the room would drop the presenter into the editor. Use the X button to exit.
       } else if (e.key.toLowerCase() === "z" && canUndo) {
         e.preventDefault();
         undoLastAction();
@@ -199,7 +198,7 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
         <button
           type="button"
           onClick={exitPresentation}
-          title="End presentation (Esc)"
+          title="End presentation"
           className="border-l border-rule pl-2 text-ink-muted hover:text-ink"
         >
           <X className="h-3.5 w-3.5" />

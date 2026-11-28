@@ -1,3 +1,5 @@
+import type { StoredBrief } from "@/lib/deck-builder/types";
+
 export type SlideLayoutType =
   | "cover"
   | "thesis"
@@ -58,9 +60,11 @@ export interface PitchDeck {
   title: string;
   occasion: string;
   updatedAt: string;
-  sourceFormat: "STUDIO" | "JSON" | "MARKDOWN" | "HTML" | "IMAGES" | "PDF";
+  sourceFormat: "STUDIO" | "JSON" | "MARKDOWN" | "HTML" | "IMAGES" | "PDF" | "BRIEF";
   slides: PitchSlide[];
   assets: PitchAsset[];
+  /** Set when the deck was built from a brief, so it can be regenerated later. */
+  brief?: StoredBrief;
 }
 
 export interface CueTranscriptEntry {
