@@ -37,7 +37,7 @@ import {
 import { SlideRenderer } from "@/components/stage/slide-renderer";
 import { CanvasSlideView } from "@/components/stage/canvas-slide";
 import { SlideCanvasEditor } from "@/components/editor/slide-canvas-editor";
-import { defaultCanvasElements, elementsFromSlide, plainText } from "@/lib/canvas";
+import { defaultCanvasElements, elementsFromSlide, followTitle } from "@/lib/canvas";
 import { AssetOverlayDrawer } from "@/components/stage/asset-overlay-drawer";
 import { usePodium } from "@/context/podium-context";
 import {
@@ -134,17 +134,8 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
     if (!activeSlide) return;
     const next: Partial<PitchSlide> = { ...patch };
     if (patch.elements) {
-      const firstText = (els: PitchSlide["elements"]) => els?.find((e) => e.type === "text");
-      const before = firstText(activeSlide.elements);
-      const after = firstText(patch.elements);
-      const oldText = before && before.type === "text" ? plainText(before.html) : "";
-      const newText = after && after.type === "text" ? plainText(after.html) : "";
-      const titleFollowsText =
-        !activeSlide.title.trim() || /^untitled slide$/i.test(activeSlide.title.trim()) || activeSlide.title === oldText;
-      const placeholder = /^click to (add|edit)/i.test(newText);
-      if (newText && !placeholder && titleFollowsText && newText !== activeSlide.title) {
-        next.title = newText.slice(0, 120);
-      }
+      const title = followTitle(activeSlide, patch.elements);
+      if (title) next.title = title;
     }
     updateSlide(activeDeck.id, activeSlide.id, next);
   };

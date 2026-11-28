@@ -12,7 +12,6 @@ import {
   Maximize2,
   Mic,
   MicOff,
-  Sparkles,
   StickyNote,
   Undo2,
 } from "lucide-react";
@@ -22,6 +21,9 @@ import { Switch } from "@/components/ui/switch";
 import { SlideRenderer } from "@/components/stage/slide-renderer";
 import { AssetOverlayDrawer } from "@/components/stage/asset-overlay-drawer";
 import { VoiceBridge } from "@/components/stage/voice-bridge";
+import { LiveEditFeed } from "@/components/practice/live-edit-feed";
+import { useLiveEdits } from "@/lib/live-edit/use-live-edits";
+import { looksLikeNavigation } from "@/lib/live-edit/voice";
 import { usePodium } from "@/context/podium-context";
 
 const SpatialStageRig = dynamic(
@@ -72,16 +74,29 @@ export function PracticeSurface({ deckId }: PracticeSurfaceProps) {
   const [showMcpConsole, setShowMcpConsole] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [promptInput, setPromptInput] = useState("");
-
+  const liveEdits = useLiveEdits();
+  // Brief highlight on the slide when a live edit lands.
+  const [flash, setFlash] = useState(false);
   useEffect(() => {
-    if (deckId && decks.some((d) => d.id === deckId)) {
+    if (!liveEdits.lastAppliedAt) return;
+    setFlash(true);
+    const t = setTimeout(() => setFlash(false), 900);
+    return () => clearTimeout(t);
+  }, [liveEdits.lastAppliedAt]);
+
+  // Switch decks only when the URL names a different one: setActiveDeckId also resets the slide
+  // to 1, and live edits change the deck constantly.
+  useEffect(() => {
+    if (deckId && deckId !== activeDeck.id && decks.some((d) => d.id === deckId)) {
       setActiveDeckId(deckId);
     }
+  }, [deckId, decks, activeDeck.id, setActiveDeckId]);
+
+  // Mic on for the whole practice session (not re-armed on every deck change).
+  useEffect(() => {
     setMicListening(true);
-    return () => {
-      setMicListening(false);
-    };
-  }, [deckId, decks, setActiveDeckId, setMicListening]);
+    return () => setMicListening(false);
+  }, [setMicListening]);
 
   useEffect(() => {
     const id = setInterval(() => setElapsed((s) => s + 1), 1000);
@@ -148,8 +163,9 @@ export function PracticeSurface({ deckId }: PracticeSurfaceProps) {
   const handlePromptSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!promptInput.trim()) return;
-    // Practice Mode permits live AI/voice slide edits!
-    interpretNaturalUtterance(promptInput, { allowEdits: true });
+    // Navigation runs locally; anything else is a live AI edit of the slide on screen.
+    if (looksLikeNavigation(promptInput)) interpretNaturalUtterance(promptInput);
+    else liveEdits.run(promptInput, "typed");
     setPromptInput("");
   };
 
@@ -251,9 +267,7 @@ export function PracticeSurface({ deckId }: PracticeSurfaceProps) {
       {/* Main Rehearsal Body */}
       <div className="grid flex-1 grid-cols-1 lg:grid-cols-12">
         <div
-          className={`flex flex-col p-4 sm:p-6 md:p-8 ${
-            showNotes || showMcpConsole ? "lg:col-span-8" : "lg:col-span-12"
-          }`}
+          className="flex flex-col p-4 sm:p-6 md:p-8 lg:col-span-8"
         >
           {viewMode === "grid" ? (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -310,7 +324,11 @@ export function PracticeSurface({ deckId }: PracticeSurfaceProps) {
             </div>
           ) : (
             activeSlide && (
-              <div className="flex-1">
+              <div
+                className={`flex-1 rounded-lg transition-shadow duration-500 ${
+                  flash ? "ring-4 ring-cobalt/40" : "ring-0 ring-transparent"
+                }`}
+              >
                 <SlideRenderer
                   slide={activeSlide}
                   totalSlides={activeDeck.slides.length}
@@ -330,10 +348,17 @@ export function PracticeSurface({ deckId }: PracticeSurfaceProps) {
           )}
         </div>
 
-        {(showNotes || showMcpConsole) && (
-          <aside
+        <aside
             className={`border-t ${border} p-6 lg:col-span-4 lg:border-l lg:border-t-0 space-y-6 text-left`}
           >
+            <LiveEditFeed
+              entries={liveEdits.entries}
+              canUndo={liveEdits.canUndo}
+              onUndo={liveEdits.undo}
+              onSubmit={(t) => liveEdits.run(t, "typed")}
+              dark={darkStage}
+            />
+
             {showNotes && activeSlide && (
               <div className="space-y-3">
                 <div className="font-sans text-xs font-semibold text-cobalt">
@@ -344,21 +369,6 @@ export function PracticeSurface({ deckId }: PracticeSurfaceProps) {
                     "No speaker notes entered for this slide."}
                 </p>
 
-                <div className={`rounded-md border ${border} p-3 space-y-1.5`}>
-                  <div className="flex items-center gap-1.5 font-sans text-xs font-semibold">
-                    <Sparkles className="h-3.5 w-3.5 text-cobalt" />
-                    <span>Live voice edit examples</span>
-                  </div>
-                  <p className="font-sans text-xs opacity-75">
-                    Try typing or prompting Decklin below:
-                  </p>
-                  <ul className="space-y-1 font-mono text-[11px] opacity-85">
-                    <li>&ldquo;change title to New Headline&rdquo;</li>
-                    <li>&ldquo;add bullet Q4 ARR hit $2.2M&rdquo;</li>
-                    <li>&ldquo;remove last bullet&rdquo;</li>
-                    <li>&ldquo;update notes to Pause here&rdquo;</li>
-                  </ul>
-                </div>
               </div>
             )}
 
@@ -375,7 +385,6 @@ export function PracticeSurface({ deckId }: PracticeSurfaceProps) {
               </div>
             )}
           </aside>
-        )}
       </div>
 
       {/* Bottom Rehearsal & AI Edit Prompt Bar */}
@@ -455,7 +464,7 @@ export function PracticeSurface({ deckId }: PracticeSurfaceProps) {
               <Input
                 value={promptInput}
                 onChange={(e) => setPromptInput(e.target.value)}
-                placeholder='Prompt Decklin (e.g. "add bullet..." or "next")'
+                placeholder='Type to Decklin: "next" or "make the title red"'
                 className={`h-8 w-64 text-xs ${
                   darkStage
                     ? "border-[#2E323D] bg-[#161920] text-white placeholder:text-[#717680]"
