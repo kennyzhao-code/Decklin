@@ -101,18 +101,21 @@ export function NotesSurface({ sessionId }: NotesSurfaceProps) {
     URL.revokeObjectURL(url);
   };
 
+  const openQuestions = notes?.questions.filter((q) => !q.answered).length ?? 0;
+
   return (
-    <main className="mx-auto max-w-3xl px-6 py-10">
+    <main className="min-h-screen bg-paper-subtle px-6 py-10">
+      <article className="mx-auto max-w-3xl rounded-lg border border-rule bg-paper px-10 py-9">
       <button
         type="button"
         onClick={() => router.push(`/studio/${session.deckId}`)}
-        className="mb-6 inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider opacity-60 hover:opacity-100"
+        className="mb-6 inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-ink-subtle hover:text-ink"
       >
         <ArrowLeft className="h-3.5 w-3.5" /> Back to studio
       </button>
 
-      <h1 className="font-display text-3xl font-bold tracking-tight">{session.deckTitle}</h1>
-      <p className="mt-1 font-mono text-[11px] uppercase tracking-wider opacity-60">
+      <h1 className="font-display text-3xl font-bold tracking-tight text-ink">{session.deckTitle}</h1>
+      <p className="mt-1 font-mono text-[11px] uppercase tracking-wider text-ink-subtle">
         {new Date(session.startedAt).toLocaleString()}
         {durationMin ? ` · ${durationMin} min` : ""} · {session.utterances.length} lines · {session.source}
       </p>
@@ -154,17 +157,17 @@ export function NotesSurface({ sessionId }: NotesSurfaceProps) {
               value={notes.summary}
               onChange={(e) => patchNotes({ summary: e.target.value })}
               rows={3}
-              className="w-full resize-y border border-current/20 bg-transparent p-2 text-sm leading-relaxed"
+              className="w-full resize-y rounded-md border border-rule bg-paper-subtle p-3 text-sm leading-relaxed text-ink"
             />
           </Section>
 
           <Section title="By slide">
             {notes.bySlide.map((s) => (
               <div key={`${s.slideIndex}-${s.slideTitle}`} className="mb-4">
-                <p className="font-mono text-[11px] uppercase tracking-wider opacity-60">
+                <p className="font-mono text-[11px] uppercase tracking-wider text-ink-subtle">
                   {String(s.slideIndex + 1).padStart(2, "0")} · {s.slideTitle}
                 </p>
-                <ul className="mt-1 list-disc pl-5 text-sm leading-relaxed">
+                <ul className="mt-1 list-disc pl-5 text-sm leading-relaxed text-ink">
                   {s.points.map((p) => (
                     <li key={p}>{p}</li>
                   ))}
@@ -173,17 +176,27 @@ export function NotesSurface({ sessionId }: NotesSurfaceProps) {
             ))}
           </Section>
 
-          <Section title={`Questions (${notes.questions.length})`}>
+          <Section title={openQuestions ? `Questions — ${openQuestions} unanswered` : "Questions"}>
             {notes.questions.length === 0 ? (
-              <p className="text-sm opacity-60">Nothing was asked.</p>
+              <p className="text-sm text-ink-muted">Nothing was asked.</p>
             ) : (
               notes.questions.map((q) => (
-                <div key={q.question} className="mb-3">
-                  <p className="text-sm font-semibold">{q.question}</p>
-                  <p className="font-mono text-[11px] uppercase tracking-wider opacity-60">
-                    {q.slideTitle} · {q.answered ? "answered" : "OPEN"}
-                  </p>
-                  {q.answer && <p className="mt-0.5 text-sm leading-relaxed">{q.answer}</p>}
+                <div
+                  key={q.question}
+                  className={
+                    q.answered
+                      ? "mb-3"
+                      : "mb-3 rounded-md border-l-2 border-cobalt bg-cobalt-soft px-3 py-2"
+                  }
+                >
+                  {!q.answered && (
+                    <span className="mb-1 inline-block rounded-sm bg-cobalt px-1.5 py-0.5 font-sans text-[10px] font-semibold uppercase tracking-wide text-cobalt-foreground">
+                      Unanswered
+                    </span>
+                  )}
+                  <p className="text-sm font-semibold text-ink">{q.question}</p>
+                  <p className="font-mono text-[11px] uppercase tracking-wider text-ink-subtle">{q.slideTitle}</p>
+                  {q.answer && <p className="mt-0.5 text-sm leading-relaxed text-ink-muted">{q.answer}</p>}
                 </div>
               ))
             )}
@@ -194,27 +207,28 @@ export function NotesSurface({ sessionId }: NotesSurfaceProps) {
           <ListSection title="Decisions" items={notes.decisions} />
 
           <Section title="Follow-up email">
-            <p className="font-mono text-[11px] uppercase tracking-wider opacity-60">{notes.emailDraft.subject}</p>
+            <p className="font-mono text-[11px] uppercase tracking-wider text-ink-subtle">{notes.emailDraft.subject}</p>
             <textarea
               value={notes.emailDraft.body}
               onChange={(e) => patchNotes({ emailDraft: { ...notes.emailDraft, body: e.target.value } })}
               rows={12}
-              className="mt-2 w-full resize-y border border-current/20 bg-transparent p-2 text-sm leading-relaxed"
+              className="mt-2 w-full resize-y rounded-md border border-rule bg-paper-subtle p-3 text-sm leading-relaxed text-ink"
             />
           </Section>
         </div>
       ) : generating ? (
-        <p className="mt-10 inline-flex items-center gap-2 font-mono text-sm opacity-70">
+        <p className="mt-10 inline-flex items-center gap-2 font-mono text-sm text-ink-muted">
           <Loader2 className="h-4 w-4 animate-spin" />
           Writing up the session…
         </p>
       ) : (
-        <p className="mt-10 font-mono text-sm opacity-70">
+        <p className="mt-10 font-mono text-sm text-ink-muted">
           {session.utterances.length === 0
             ? "This session captured no speech, so there is nothing to write up."
             : "Notes could not be generated. Use Regenerate, or download the transcript."}
         </p>
       )}
+      </article>
     </main>
   );
 }
@@ -222,7 +236,7 @@ export function NotesSurface({ sessionId }: NotesSurfaceProps) {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section>
-      <h2 className="mb-2 border-b border-current/20 pb-1 font-display text-lg font-bold tracking-tight">{title}</h2>
+      <h2 className="mb-2 border-b border-rule pb-1 font-display text-lg font-bold tracking-tight text-ink">{title}</h2>
       {children}
     </section>
   );
@@ -232,7 +246,7 @@ function ListSection({ title, items }: { title: string; items: string[] }) {
   if (items.length === 0) return null;
   return (
     <Section title={title}>
-      <ul className="list-disc pl-5 text-sm leading-relaxed">
+      <ul className="list-disc pl-5 text-sm leading-relaxed text-ink">
         {items.map((i) => (
           <li key={i}>{i}</li>
         ))}
