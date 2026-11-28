@@ -75,7 +75,7 @@ npm run dev                   # → http://127.0.0.1:3000
 cd voice/stage-manager && bun standalone.ts
 ```
 
-Open a deck in **Chrome**, click **Present**, allow the microphone, and say *"Decklin, next slide."* The **Decklin: 60-second pitch** deck is a ready-made demo. For VoiceOS push-to-talk, see [`voice/stage-manager/README.md`](voice/stage-manager/README.md).
+Open a deck in **Chrome**, click **Present**, allow the microphone, and say *"Decklin, next slide."* The **Decklin: 60-second pitch** deck is a ready-made demo. Keep **one** Present tab open: Chrome lets only one tab use speech recognition at a time. To try deck drafting, use the sample files in [`examples/`](examples/). For VoiceOS push-to-talk, see [`voice/stage-manager/README.md`](voice/stage-manager/README.md).
 
 | Key | In Present |
 |---|---|
@@ -97,9 +97,12 @@ src/app/             web app: home, studio (editor), present, notes, API routes
 src/lib/live-edit/   voice edits: schema, validation, undo/redo
 src/lib/deck-builder/ AI deck drafting from notes + metrics
 src/lib/session/     room transcription and session records
+src/lib/voice/       what counts as "spoken to Decklin" (shared with the voice server's rules)
 voice/stage-manager/ VoiceOS integration + stage server
+voice/probe/         logs everything VoiceOS sends (used to reverse-engineer the hook API)
+examples/            sample notes + metrics CSV to try "Build with Decklin"
 demo-video/          Remotion project for the 60-second demo
-docs/                architecture plan, VoiceOS research, team notes
+docs/                vision, original architecture plan, VoiceOS research, team notes
 ```
 
 ## Team

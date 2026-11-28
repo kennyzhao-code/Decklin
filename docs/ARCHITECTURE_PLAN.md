@@ -1,5 +1,8 @@
 # Architecture plan: voice-controlled pitch assistant
 
+> **Historical.** This is the plan written at the start of the hackathon. What was actually built
+> is described in the root [README](../README.md) and [`voice/stage-manager/README.md`](../voice/stage-manager/README.md).
+
 Written 2026-11-28 from the VoiceOS docs, the VoiceOS 0.1.43 app bundle, and voxsolve.
 Nothing here has been run yet. Latency figures are estimates until spike S2 measures them.
 "Unverified" means the docs don't settle it and a spike must.

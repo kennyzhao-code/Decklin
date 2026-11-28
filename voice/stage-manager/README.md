@@ -7,8 +7,8 @@ A sample deck you can drive with your voice through VoiceOS. One folder, no depe
 | `voiceos.integration.json` | The manifest VoiceOS installs: 8 tools + the transcript hook |
 | `server.ts` | The MCP server VoiceOS runs: tools, the hook, the agent instructions |
 | `stage.ts` | What's on screen (one `dispatch()` for voice, hook and keyboard) + the page server |
-| `deck.json` | The sample deck: slide titles/keywords and the assets (Metrics, Demo) |
-| `deck.html` | The sample deck page (placeholder until the real frontend lands) |
+| `deck.json` | The stand-in deck, used until the web app sends its own deck (`hello`) |
+| `deck.html` | A stand-in deck page at http://127.0.0.1:4317 (the Decklin web app is the real one) |
 | `deploy.ts` | Bundles everything into one `server.ts` and copies it into the VoiceOS app folder (see Run it) |
 | `standalone.ts` | Runs the deck server without VoiceOS (keyboard and the "Decklin" wake word work) |
 
