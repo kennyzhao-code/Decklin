@@ -1,24 +1,25 @@
+import { llmGenerator } from "./llm-generator";
 import { templateGenerator } from "./template-generator";
 import type { DeckGenerator, PitchBrief } from "./types";
 
 export * from "./types";
 export * from "./read-files";
 export { buildTemplateDeck, metricsAssets, storeBrief } from "./template-generator";
+export { deckFromOutline } from "./llm-generator";
 
 /**
- * Registered deck generators. To add the LLM later:
- * 1. Add an API route (e.g. src/app/api/generate-deck/route.ts) that takes
- *    `serializeBriefForModel(brief)`, calls the model, and returns slide JSON.
- * 2. Add an `llmGenerator` here whose `generate` POSTs to that route and maps the
- *    reply onto PitchSlide[] (validate it; fall back to `templateGenerator` on error).
- * 3. Set DEFAULT_GENERATOR_ID to "llm". The UI already awaits `generate`, shows a
- *    loading state, honors `signal` for cancel, and lists `warnings`.
+ * Registered deck generators.
+ * - llm (default): the browser POSTs the brief to /api/generate-deck, which asks Claude for a
+ *   structured slide outline (TERMINALX26_API_KEY, server-side only). Falls back to the
+ *   template draft if the call fails, with a warning.
+ * - template: rule-based, runs in the browser, no network.
  */
 export const DECK_GENERATORS: Record<string, DeckGenerator> = {
+  [llmGenerator.id]: llmGenerator,
   [templateGenerator.id]: templateGenerator,
 };
 
-export const DEFAULT_GENERATOR_ID = templateGenerator.id;
+export const DEFAULT_GENERATOR_ID = llmGenerator.id;
 
 export function getDeckGenerator(id: string = DEFAULT_GENERATOR_ID): DeckGenerator {
   return DECK_GENERATORS[id] ?? templateGenerator;
