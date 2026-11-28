@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
@@ -10,6 +10,7 @@ import {
   Eye,
   Maximize2,
   Mic,
+  PenLine,
   Plus,
   Trash2,
   Upload,
@@ -34,11 +35,15 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { SlideRenderer } from "@/components/stage/slide-renderer";
+import { CanvasSlideView } from "@/components/stage/canvas-slide";
+import { SlideCanvasEditor } from "@/components/editor/slide-canvas-editor";
+import { defaultCanvasElements, elementsFromSlide, plainText } from "@/lib/canvas";
 import { AssetOverlayDrawer } from "@/components/stage/asset-overlay-drawer";
 import { usePodium } from "@/context/podium-context";
 import {
   AssetKind,
   AssetOpenBehavior,
+  PitchSlide,
   SlideLayoutType,
 } from "@/lib/pitch-data";
 import { parseCSVToRows, parseFilesIntoDeck } from "@/lib/deck-importer";
@@ -68,6 +73,7 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
   const {
     decks,
     activeDeck,
+    activeDeckId,
     setActiveDeckId,
     updateDeckMeta,
     importDeck,
@@ -83,11 +89,13 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
     uploadSignal,
   } = usePodium();
 
+  // Only switch decks when the URL names a different one: setActiveDeckId also resets the
+  // current slide to 1, so calling it on every deck edit would jump away from the slide being edited.
   useEffect(() => {
-    if (deckId && decks.some((d) => d.id === deckId)) {
+    if (deckId && deckId !== activeDeckId && decks.some((d) => d.id === deckId)) {
       setActiveDeckId(deckId);
     }
-  }, [deckId, decks, setActiveDeckId]);
+  }, [deckId, decks, activeDeckId, setActiveDeckId]);
 
   const [canvasView, setCanvasView] = useState<"2d" | "3d">("2d");
   const [previewAssetId, setPreviewAssetId] = useState<string | null>(null);
@@ -112,6 +120,34 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
     (a) => a.id === activeSlide?.linkedAssetId
   );
   const previewAsset = activeDeck.assets.find((a) => a.id === previewAssetId);
+  const isCanvas = activeSlide?.layout === "canvas";
+
+  // Browser storage holds about 5 MB; big images can push a deck past it.
+  const deckBytes = useMemo(() => JSON.stringify(activeDeck).length, [activeDeck]);
+  const storageNearlyFull = deckBytes > 4_000_000;
+
+  const convertToCanvas = (slide: PitchSlide) =>
+    updateSlide(activeDeck.id, slide.id, { layout: "canvas", elements: elementsFromSlide(slide) });
+
+  /** Save editor changes; keep the slide title (used by voice) in step with the first text box. */
+  const handleCanvasChange = (patch: Partial<PitchSlide>) => {
+    if (!activeSlide) return;
+    const next: Partial<PitchSlide> = { ...patch };
+    if (patch.elements) {
+      const firstText = (els: PitchSlide["elements"]) => els?.find((e) => e.type === "text");
+      const before = firstText(activeSlide.elements);
+      const after = firstText(patch.elements);
+      const oldText = before && before.type === "text" ? plainText(before.html) : "";
+      const newText = after && after.type === "text" ? plainText(after.html) : "";
+      const titleFollowsText =
+        !activeSlide.title.trim() || /^untitled slide$/i.test(activeSlide.title.trim()) || activeSlide.title === oldText;
+      const placeholder = /^click to (add|edit)/i.test(newText);
+      if (newText && !placeholder && titleFollowsText && newText !== activeSlide.title) {
+        next.title = newText.slice(0, 120);
+      }
+    }
+    updateSlide(activeDeck.id, activeSlide.id, next);
+  };
 
   const handleRegisterAsset = (e: React.FormEvent) => {
     e.preventDefault();
@@ -262,15 +298,23 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
       {/* 3-Pane Studio Layout */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
         {/* Pane 1: Slides List */}
-        <aside className="rounded-lg border border-rule bg-white p-4 lg:col-span-3 space-y-3">
-          <div className="flex items-center justify-between">
+        <aside className="rounded-lg border border-rule bg-white p-4 lg:col-span-2 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-sans text-sm font-semibold text-ink">
               Slides ({activeDeck.slides.length})
             </span>
             <Button
               variant="outline"
               size="sm"
-              onClick={() => addSlide(activeDeck.id)}
+              onClick={() =>
+                addSlide(activeDeck.id, {
+                  layout: "canvas",
+                  title: "",
+                  subtitle: "",
+                  bullets: [],
+                  elements: defaultCanvasElements(),
+                })
+              }
             >
               <Plus className="h-3.5 w-3.5" />
               Add slide
@@ -306,9 +350,15 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
                       </span>
                     )}
                   </div>
-                  <p className="mt-1 line-clamp-2 font-display text-sm font-semibold text-ink">
-                    {slide.title}
-                  </p>
+                  {slide.layout === "canvas" ? (
+                    <div className="pointer-events-none mt-1.5 overflow-hidden rounded-sm border border-rule">
+                      <CanvasSlideView slide={slide} />
+                    </div>
+                  ) : (
+                    <p className="mt-1 line-clamp-2 font-display text-sm font-semibold text-ink">
+                      {slide.title}
+                    </p>
+                  )}
 
                   {selected && (
                     <div
@@ -362,11 +412,19 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
         </aside>
 
         {/* Pane 2: Preview & Editor */}
-        <section className="rounded-lg border border-rule bg-white p-5 lg:col-span-6 space-y-5">
+        <section className="rounded-lg border border-rule bg-white p-5 lg:col-span-7 space-y-5">
           <div className="flex items-center justify-between">
-            <span className="font-sans text-sm font-semibold text-ink">
-              Slide {activeSlide?.code} preview
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-sans text-sm font-semibold text-ink">
+                Slide {activeSlide?.code} {isCanvas ? "editor" : "preview"}
+              </span>
+              {activeSlide && !isCanvas && canvasView === "2d" && !previewAsset && (
+                <Button variant="outline" size="sm" onClick={() => convertToCanvas(activeSlide)}>
+                  <PenLine className="h-3.5 w-3.5" />
+                  Edit freely
+                </Button>
+              )}
+            </div>
             <div className="inline-flex rounded-md border border-rule bg-paper-subtle p-0.5">
               <button
                 type="button"
@@ -411,6 +469,16 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
                 onSelectSlide={(idx) => setCurrentSlideIndex(idx)}
               />
             </div>
+          ) : activeSlide && isCanvas ? (
+            <>
+              {storageNearlyFull && (
+                <p className="rounded-md border border-rule bg-paper-subtle px-3 py-2 font-sans text-xs text-ink">
+                  This deck is close to the browser&apos;s storage limit (about 5 MB). Large images may not be
+                  saved. Remove or replace some images to be safe.
+                </p>
+              )}
+              <SlideCanvasEditor slide={activeSlide} onChange={handleCanvasChange} />
+            </>
           ) : (
             activeSlide && (
               <div className="min-h-[360px]">
@@ -460,9 +528,11 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
                     <Select
                       value={activeSlide.layout}
                       onValueChange={(val) =>
-                        updateSlide(activeDeck.id, activeSlide.id, {
-                          layout: val as SlideLayoutType,
-                        })
+                        val === "canvas" && !isCanvas
+                          ? convertToCanvas(activeSlide)
+                          : updateSlide(activeDeck.id, activeSlide.id, {
+                              layout: val as SlideLayoutType,
+                            })
                       }
                     >
                       <SelectTrigger>
@@ -478,6 +548,7 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
                           HTML artifact
                         </SelectItem>
                         <SelectItem value="image">Image slide</SelectItem>
+                        <SelectItem value="canvas">Freeform (edit freely)</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
@@ -485,7 +556,7 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
 
                 <div className="space-y-1.5 text-left">
                   <label className="font-sans text-xs font-medium text-ink">
-                    Headline
+                    {isCanvas ? "Slide title (for voice commands and the slide list)" : "Headline"}
                   </label>
                   <Input
                     value={activeSlide.title}
@@ -497,6 +568,7 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
                   />
                 </div>
 
+                {!isCanvas && (<>
                 <div className="space-y-1.5 text-left">
                   <label className="font-sans text-xs font-medium text-ink">
                     Subtitle
@@ -582,6 +654,7 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
                     />
                   </div>
                 )}
+                </>)}
               </TabsContent>
 
               <TabsContent
