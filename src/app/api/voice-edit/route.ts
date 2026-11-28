@@ -60,8 +60,8 @@ function tidy(edit: SlideEdit): SlideEdit {
     ...edit,
     title: edit.title === null ? null : cap(edit.title, 120),
     subtitle: edit.subtitle === null ? null : cap(edit.subtitle, 240),
-    bullets: edit.bullets === null ? null : edit.bullets.map((b) => cap(b, 200)).filter(Boolean).slice(0, 8),
-    stats: edit.stats === null ? null : edit.stats.slice(0, 4).map((s) => ({ label: cap(s.label, 40), value: cap(s.value, 40), delta: s.delta === null ? null : cap(s.delta, 40) })),
+    bullets: edit.bullets === null ? null : edit.bullets.map((b) => cap(b, 200)).filter(Boolean).slice(0, 6),
+    stats: edit.stats === null ? null : edit.stats.slice(0, 3).map((s) => ({ label: cap(s.label, 40), value: cap(s.value, 40), delta: s.delta === null ? null : cap(s.delta, 40) })),
     summary: cap(edit.summary, 60),
   };
 }
@@ -73,14 +73,14 @@ export async function POST(req: Request) {
   }
 
   const parsed = RequestSchema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: "bad request" }, { status: 400 });
+  if (!parsed.success) return NextResponse.json({ error: "this slide is too long to edit by voice" }, { status: 400 });
   const { instruction, deckTitle, slide } = parsed.data;
 
   try {
     const response = await anthropic.beta.messages.parse(
       {
         model: MODEL,
-        max_tokens: 4000,
+        max_tokens: 8000, // includes thinking, which Opus 5.5 always does
         betas: ["server-side-fallback-2026-07-01"],
         fallbacks: "default",
         // Low effort: a short, well-specified edit, and the room is waiting.
@@ -93,7 +93,7 @@ export async function POST(req: Request) {
           },
         ],
       },
-      { signal: req.signal }
+      { signal: req.signal, timeout: 20_000, maxRetries: 1 } // the room is waiting: fail fast
     );
 
     if (response.stop_reason === "refusal") return NextResponse.json({ error: "couldn't make that edit" }, { status: 422 });
@@ -104,8 +104,8 @@ export async function POST(req: Request) {
   } catch (error) {
     if (error instanceof Anthropic.AuthenticationError) return NextResponse.json({ error: "the API key was rejected" }, { status: 502 });
     if (error instanceof Anthropic.RateLimitError) return NextResponse.json({ error: "rate limited, try again" }, { status: 429 });
-    if (error instanceof Anthropic.APIError) return NextResponse.json({ error: `model API error ${error.status}` }, { status: 502 });
     if (req.signal.aborted) return NextResponse.json({ error: "cancelled" }, { status: 499 });
+    if (error instanceof Anthropic.APIError) return NextResponse.json({ error: `model API error ${error.status ?? ""}`.trim() }, { status: 502 });
     return NextResponse.json({ error: "voice edit failed" }, { status: 500 });
   }
 }

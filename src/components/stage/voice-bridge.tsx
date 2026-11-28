@@ -54,12 +54,16 @@ export function VoiceBridge() {
   // returns the changed fields via /api/voice-edit (key stays on the Next server), and we apply
   // them with Decklin's own updateSlide. Decklin's undo covers navigation only, so keep our own.
   const edits = useRef<EditUndo[]>([]);
+  const editing = useRef(false); // one edit at a time: two in flight would overwrite each other
 
   const editSlide = async (text: string) => {
     const p = latest.current;
     const slide = p.activeDeck.slides[p.currentSlideIndex];
     if (!slide) return;
-    flash("editing…");
+    if (editing.current) return flash("still editing…");
+    editing.current = true;
+    clearTimeout(noteTimer.current);
+    setNote("editing…"); // stays until the result replaces it
     try {
       const res = await fetch("/api/voice-edit", {
         method: "POST",
@@ -80,7 +84,7 @@ export function VoiceBridge() {
       const e = body.edit;
       if (!e.understood) return flash(`didn't catch “${text.slice(0, 40)}”`);
       const patch: Partial<PitchSlide> = {};
-      if (e.title !== null) patch.title = e.title;
+      if (e.title) patch.title = e.title; // never blank the headline
       if (e.subtitle !== null) patch.subtitle = e.subtitle;
       if (e.bullets !== null) patch.bullets = e.bullets;
       if (e.stats !== null) patch.stats = e.stats.map(({ label, value, delta }) => ({ label, value, ...(delta ? { delta } : {}) }));
@@ -94,6 +98,8 @@ export function VoiceBridge() {
       send({ type: "edited", undoable: edits.current.length });
     } catch {
       flash("edit failed");
+    } finally {
+      editing.current = false;
     }
   };
 
@@ -147,7 +153,7 @@ export function VoiceBridge() {
       const ws = new WebSocket(STAGE_WS);
       socket.current = ws;
       // On (re)connect the page is the authority: send our deck and where we are.
-      ws.onopen = () => { setNote(""); sendHello(); sendSync(); };
+      ws.onopen = () => { setNote(""); sendHello(); sendSync(); send({ type: "edited", undoable: edits.current.length }); };
       // Ignore a superseded socket closing late (React StrictMode mounts twice in dev).
       ws.onclose = () => { if (socket.current !== ws) return; setNote("voice offline"); if (!stopped) retry = setTimeout(connect, 1500); };
       ws.onmessage = (e) => {
@@ -163,6 +169,12 @@ export function VoiceBridge() {
     return () => { stopped = true; clearTimeout(retry); socket.current?.close(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // "Undo" means the edit just made on this slide: moving to another slide or deck drops the stack,
+  // so a later "undo" can't revert an edit on a slide that isn't on screen.
+  useEffect(() => {
+    if (edits.current.length) { edits.current = []; send({ type: "edited", undoable: 0 }); }
+  }, [podium.currentSlideIndex, podium.activeDeck.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // New or edited deck -> resend it. Local navigation -> report it (a no-op on the server when it
   // already matches, e.g. right after we applied a voice command).

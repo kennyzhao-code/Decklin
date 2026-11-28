@@ -72,6 +72,21 @@ tail -f ~/Library/Logs/terminalx-stage-manager.jsonl | jq -c '{event, data}'
 
 It holds real transcripts, so it stays on this Mac (`*.jsonl` is git-ignored).
 
+## Editing slides by voice
+
+"Decklin, change the headline to Retention up 40%", "Decklin, add a bullet: launched in three
+cities", "Decklin, make that stat 2.3 million", "Decklin, remove the second bullet", "Decklin, undo".
+
+- Needs `TERMINALX26_API_KEY` in `.env` at the repo root (same key as the deck generator); restart
+  `npm run dev` after adding it. The key stays on the Next.js server (`/api/voice-edit`).
+- The voice server only forwards requests that start with an edit verb **and** say what to edit
+  (headline, title, subtitle, bullet, stat, slide, …, or "it/that/this"), so pitch sentences like
+  "Decklin, make no mistake…" don't trigger edits. The page asks Claude (Opus 5.5, low effort) for the
+  changed fields of the current slide and applies them with Decklin's `updateSlide`; about 1.5-2 s.
+- "Undo" reverts the last voice edit while you're still on that slide; after you move on it undoes
+  navigation. Only the current slide's text can change (never layout, HTML, notes or assets).
+- Keep one Decklin tab open: Chrome allows one speech-recognition session at a time.
+
 ## Switching to other apps
 
 "Decklin, open the Excel sheet" brings Microsoft Excel (already open with your workbook) to the front;

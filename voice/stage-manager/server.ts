@@ -214,7 +214,7 @@ function transcriptHook(p: { transcript?: string }) {
     }
     return { decision: "handled" };
   }
-  if (EDIT_RE.test(said)) {
+  if (!away && EDIT_RE.test(said)) {
     requestEdit(heard, "hook");
     return { decision: "handled" };
   }
@@ -243,10 +243,20 @@ const FILLER = /^(okay|ok|so|um|uh|alright|all right|please|hey|yeah|right)$/;
 // Requests that start with an edit verb (after lead-ins like "can you" are cleaned off) go to the
 // page, which asks Claude for the change via /api/voice-edit and applies it to the current slide.
 // The voice server never sees the API key and never edits anything itself.
-const EDIT_RE = /^(change|make|rename|replace|add|remove|delete|update|set|rewrite|edit|put|insert|swap|drop|fix|shorten|retitle|reword|title)\b/;
+// An edit must say what it edits, or use "it/that/this" right after the verb: "Decklin, make no
+// mistake, this market is huge" and push-to-talk dictation ("add milk to the list") are not edits.
+const EDIT_RE = /^(change|make|rename|replace|add|remove|delete|update|set|rewrite|edit|put|insert|swap|drop|fix|shorten|retitle|reword)\b(?= (it|that|this)\b|.*\b(headline|heading|title|subtitle|bullets?|points?|stats?|number|figure|slide|text|line|first|second|third|last)\b)/;
 let editsToUndo = 0; // how many voice edits the page can undo; "undo" goes to the page while > 0
 setOnEdited((n) => { editsToUndo = n; log("edit_applied", { undoable: n }); });
+let lastEdit = { t: 0, source: "", said: "" };
 function requestEdit(text: string, source: string) {
+  // Chrome and VoiceOS can both hear one edit: send it once (a second call would apply it twice).
+  // Only the same words count as a duplicate; a different edit right after still goes through.
+  const said = clean(text);
+  if (lastEdit.source !== source && Date.now() - lastEdit.t < 2500 && (said === lastEdit.said || said.includes(lastEdit.said) || lastEdit.said.includes(said))) {
+    return log("edit_duplicate", { source, text });
+  }
+  lastEdit = { t: Date.now(), source, said };
   log("edit_request", { source, text });
   notifyPage({ type: "edit_request", text: text.slice(0, 300) });
 }
@@ -295,15 +305,19 @@ function ambient(heard: string) {
   }
   // The words after the last "Decklin" that has any ("Decklin, next slide. Thanks Decklin" works).
   // A bare "Decklin" (Chrome finalised it alone after a pause) arms the next phrase for 4 s.
-  const command = parts.length < 2 ? parts[0] : parts.slice(1).filter(Boolean).pop() ?? "";
+  let command = parts.length < 2 ? parts[0] : parts.slice(1).filter(Boolean).pop() ?? "";
   if (!command) { armedUntil = Date.now() + 4000; return; }
+  // An edit may dictate the product name ("change the title to Meet Decklin"): keep the whole
+  // request after the first wake word instead of the words after the last one.
+  const w = heard.match(WAKE);
+  if (parts.length > 2 && w && EDIT_RE.test(clean(parts[1]))) command = heard.slice(w.index! + w[0].length).replace(/^[\s,.:!?-]+/, "").trim();
   // Only the opening words count: the whole phrase, its first non-filler clause, or the longest
   // leading run that is a command. Never a later sentence (see the product-name guard above).
   const first = command.split(/[,.;!?]+/).map(clean).filter((c) => c && !FILLER.test(c))[0] ?? "";
   let cmd = matchFixed(clean(command)) ?? (first ? matchFixed(first) ?? resolvePrefix(first) : null) ?? resolvePrefix(command);
   // One garbled word before the command (live test: "Decklin, Goshen next slide"): retry without it.
   const rest = clean(command).split(" ").slice(1).join(" ");
-  if (!cmd && rest) cmd = matchFixed(rest) ?? resolvePrefix(rest);
+  if (!cmd && rest && !EDIT_RE.test(clean(command))) cmd = matchFixed(rest) ?? resolvePrefix(rest);
   // In another app, "Decklin" + anything naming the deck's side means go back (live test: Chrome
   // turned "go back to Chrome" into "go Chrome").
   if (!cmd && away && /\b(chrome|browser|slides?|deck|presentation)\b/.test(clean(command))) cmd = { type: "RETURN" };
@@ -311,7 +325,7 @@ function ambient(heard: string) {
     log("wake_ignored", { heard: command });
     // Looked like a command for us: say so quietly on the deck. Otherwise it was the product name
     // in a sentence ("this is Decklin, the voice-first way to present"): stay silent.
-    if (EDIT_RE.test(first) || EDIT_RE.test(clean(command))) return requestEdit(command, "wake");
+    if (state.media !== "playing" && (EDIT_RE.test(first) || EDIT_RE.test(clean(command)))) return requestEdit(command, "wake");
     if (STARTS_LIKE_COMMAND.test(first)) notifyPage({ type: "error", error: `didn't catch “${command.slice(0, 40)}”`, heard: command });
     return;
   }
