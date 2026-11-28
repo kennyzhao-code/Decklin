@@ -6,7 +6,8 @@ import { SlideEditSchema } from "@/lib/live-edit/schema";
 // Server-only: the key never reaches the browser.
 export const runtime = "nodejs";
 
-const MODEL = "claude-opus-5-5";
+// Haiku for live edits: fast and cheap enough to run on every spoken edit.
+const MODEL = "claude-haiku-5-5";
 const MAX_INPUT_CHARS = 60_000;
 
 const SYSTEM = `You edit one slide of a presentation while the presenter rehearses. They speak a short instruction ("Decklin, make the title red"); you return the edit as operations.
@@ -74,8 +75,6 @@ Instruction (spoken): ${instruction.slice(0, 500)}`;
       {
         model: MODEL,
         max_tokens: 8000,
-        betas: ["server-side-fallback-2026-07-01"],
-        fallbacks: "default",
         // Live editing: favor speed.
         output_config: { effort: "low", format: betaZodOutputFormat(SlideEditSchema) },
         system: SYSTEM,
