@@ -93,6 +93,21 @@ export function matchesExecuted(text: string, executed: string[]): boolean {
   return executed.some((e) => {
     const ran = squash(e);
     if (ran.length < 4) return false;
-    return said === ran || said.includes(ran) || ran.includes(said);
+    // Containment counts only when the two are about the same length: Chrome often finalises a long
+    // stretch of talk together with the command ("…say it out loud, Decklin, fix the typo"), and
+    // that line is mostly talk to the room, not an instruction.
+    const close = Math.min(said.length, ran.length) / Math.max(said.length, ran.length) >= 0.6;
+    return said === ran || (close && (said.includes(ran) || ran.includes(said)));
   });
+}
+
+/**
+ * The part of a line said to the room before the wake word ("…say it out loud" in "…say it out
+ * loud, Decklin, fix the typo"), or "" when there's too little to be talk.
+ */
+export function talkBeforeWake(text: string): string {
+  const match = WAKE.exec(text);
+  if (!match) return "";
+  const before = text.slice(0, match.index).replace(/[\s,.:;!?-]+$/, "").trim();
+  return before.split(/\s+/).filter(Boolean).length >= 3 ? before : "";
 }

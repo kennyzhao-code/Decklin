@@ -1,3 +1,4 @@
+import { talkBeforeWake } from "@/lib/voice/addressed";
 /** Session recording types: what the room said, tied to what was on screen. */
 
 /** One finished sentence, stamped with the slide that was showing when it was said. */
@@ -101,7 +102,12 @@ export type TranscriptBackend = "deepgram" | "webspeech";
  * them by a consumer forgetting to filter.
  */
 export const roomSpeech = (session: Pick<SessionRecord, "utterances">): Utterance[] =>
-  session.utterances.filter((u) => !u.addressedToAgent);
+  session.utterances.flatMap((u) => {
+    if (!u.addressedToAgent) return [u];
+    // A line that is talk followed by a command keeps the talk: only the instruction is dropped.
+    const talk = talkBeforeWake(u.text);
+    return talk ? [{ ...u, text: talk }] : [];
+  });
 
 export const SESSION_STORAGE_KEY = "podium.sessions.v1";
 
