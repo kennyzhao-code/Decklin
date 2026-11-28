@@ -24,7 +24,8 @@ export type Cmd =
   | { type: "OPEN"; asset: string }
   | { type: "CLOSE" }
   | { type: "MEDIA"; action: "play" | "pause" | "restart" }
-  | { type: "UNDO" };
+  | { type: "UNDO" }
+  | { type: "APP"; app: string }; // bring an allowlisted desktop app to the front (server.ts)
 
 type Media = "idle" | "playing" | "paused";
 type State = { slide: number; asset: string | null; media: Media };

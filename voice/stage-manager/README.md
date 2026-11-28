@@ -72,6 +72,18 @@ tail -f ~/Library/Logs/terminalx-stage-manager.jsonl | jq -c '{event, data}'
 
 It holds real transcripts, so it stays on this Mac (`*.jsonl` is git-ignored).
 
+## Switching to other apps
+
+"Decklin, open the Excel sheet" brings Microsoft Excel (already open with your workbook) to the front;
+"Decklin, back to the slides" returns to the window you were presenting from. Also Word and
+PowerPoint. While you're in Excel, any slide command ("Decklin, next slide") returns to the deck first.
+
+- Allowlist only (`APPS` in `server.ts`). The server only *focuses* an app (`open -b <bundle id>`) and
+  records which app was in front with `lsappinfo`: no keystrokes, no file paths, no AppleScript, so no
+  macOS permission prompt and nothing a spoken or injected phrase can abuse.
+- Open the workbook before the talk; this brings Excel's front window forward, not a specific file.
+- `STAGE_DRY_APPS=1` logs the switch instead of doing it (for tests).
+
 ## Safety
 
 - Voice can only change what's on our deck: tools and the hook accept slide numbers/titles and asset

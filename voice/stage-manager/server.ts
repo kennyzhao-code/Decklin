@@ -50,15 +50,75 @@ const slideNamed = (s: string) => deck.slides.findIndex((x) => [x.title, ...x.ke
 const OPEN_RE = /^(?:pull up|open(?: up)?|show(?: me| you)?|bring up|(?:take a )?look at|go over|switch to|over to|i'll (?:now )?go over|i'm going to (?:go over|show you)|let me show you)\s+(.+)$/;
 const GOTO_RE = /^(?:go|jump|skip|move|head|switch|flip)(?: back| ahead| forward| over)?(?: to)? (.+)$/;
 
+// ---- Desktop apps: bring an app that's already open (e.g. Excel with the workbook) to the front ----
+// Allowlist only. We only ever FOCUS an app (`open -b <bundle id>`): no keystrokes, no file paths,
+// no AppleScript, so no macOS permission prompt and nothing a spoken or injected phrase can abuse.
+const APPS = [
+  { name: "Excel", bundle: "com.microsoft.Excel", aliases: ["excel", "microsoft excel", "excel workbook", "excel file", "excel doc"] },
+  { name: "Word", bundle: "com.microsoft.Word", aliases: ["word", "word doc", "word document", "microsoft word", "the doc in word"] },
+  { name: "PowerPoint", bundle: "com.microsoft.Powerpoint", aliases: ["powerpoint", "microsoft powerpoint"] },
+];
+const appNamed = (s: string) => APPS.find((a) => a.aliases.some((n) => n === strip(s) || n === s));
+
 export const matchFixed = (s: string): Cmd | null => {
   for (const [re, make] of PATTERNS) { const m = s.match(re); if (m) return make(m); }
   const target = s.match(OPEN_RE)?.[1] ?? s.match(GOTO_RE)?.[1];
   if (!target) return null;
+  const app = appNamed(target);
+  if (app) return { type: "APP", app: app.name };
   const asset = assetNamed(target);
   if (asset) return { type: "OPEN", asset: asset.name };
   const i = slideNamed(target);
   return i >= 0 ? { type: "GOTO", slide: i + 1 } : null;
 };
+
+// Which app is in front (bundle id), via `lsappinfo`: no permission prompt needed.
+function frontBundle(): string | null {
+  const asn = Bun.spawnSync(["/usr/bin/lsappinfo", "front"]).stdout.toString().trim();
+  if (!asn) return null;
+  const info = Bun.spawnSync(["/usr/bin/lsappinfo", "info", "-only", "bundleid", asn]).stdout.toString();
+  return info.match(/bundleID="([^"]+)"/)?.[1] ?? null;
+}
+
+// Focus an app by bundle id. Async so the 500 ms hook budget is never spent waiting on macOS.
+function focusApp(bundle: string, label: string, heard: string) {
+  if (process.env.STAGE_DRY_APPS) return log("app_focus_dry", { bundle, heard }); // tests
+  const p = Bun.spawn(["/usr/bin/open", "-b", bundle], { stdout: "ignore", stderr: "ignore" });
+  p.exited.then((code) => {
+    if (code !== 0) notifyPage({ type: "error", error: `couldn't open ${label}`, heard });
+  });
+}
+
+// Where "back to the slides" returns to: the app that was in front when we left (the browser
+// showing Present). null = we haven't switched away.
+let away: { app: string; returnTo: string } | null = null;
+const DECK_BROWSER = "com.google.Chrome"; // fallback if the front app can't be read
+
+// Every voice command goes through here (hook and wake word). Desktop switches are handled here;
+// everything else is a deck change in dispatch().
+function run(cmd: Cmd, source: string, heard: string) {
+  if (cmd.type === "APP") {
+    const app = APPS.find((a) => a.name === cmd.app)!;
+    const front = frontBundle();
+    // Remember the deck's window, unless we're already in one of our apps (Excel → Word → back).
+    const returnTo = front && !APPS.some((a) => a.bundle === front) ? front : away?.returnTo ?? DECK_BROWSER;
+    away = { app: app.name, returnTo };
+    focusApp(app.bundle, app.name, heard);
+    log("app_switch", { source, heard, app: app.name, returnTo });
+    return;
+  }
+  if (away) {
+    // "Back to the slides" / a bare "go back" while in Excel: return to the deck, nothing else.
+    const back = cmd.type === "CLOSE" || /^go back$/.test(clean(heard));
+    const { returnTo, app } = away;
+    away = null;
+    focusApp(returnTo, "the slides", heard);
+    log("app_return", { source, heard, from: app, returnTo });
+    if (back) return;
+    // Any other deck command ("next slide") also brings the deck back first, then runs.
+  }
+  dispatch(cmd, source, heard);
+}
 
 // Speech with none of these words isn't a command ("love the metrics"): drop it silently while presenting.
 const COMMAND_WORD = /\b(next|previous|back|open|show|pull|bring|close|play|pause|stop|resume|start|jump|skip|go|move|undo|switch|return|look|slide)\b/;
@@ -102,7 +162,7 @@ function transcriptHook(p: { transcript?: string }) {
   if (cmd) {
     if (isDuplicate(cmd, heard, "hook")) return { decision: "handled" }; // the ambient lane already did it
     try {
-      dispatch(cmd, "hook", heard);
+      run(cmd, "hook", heard);
       remember(cmd, heard, "hook");
     } catch (e) {
       notifyPage({ type: "error", error: (e as Error).message, heard });
@@ -184,7 +244,7 @@ function ambient(heard: string) {
   if (why) return log("wake_blocked", { heard: command, why });
   remember(cmd, command, "ambient");
   try {
-    dispatch(cmd, "wake", command);
+    run(cmd, "wake", command);
   } catch (e) {
     notifyPage({ type: "error", error: (e as Error).message, heard: command });
   }
