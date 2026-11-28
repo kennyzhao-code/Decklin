@@ -88,22 +88,20 @@ const SLIDES: SlideInput[] = [
     elements: [
       label("dk-02-label", "THE PROBLEM"),
       text("dk-02-title", 6, 13, 88, 14, "Presenting traps you behind the laptop.", 46, { fontFamily: "display" }),
-      box("dk-02-card1", 6, 33, 42, 34, SOFT),
-      text("dk-02-card1-h", 8.5, 36, 37, 9, "<b>Behind the screen</b>", 28, { fontFamily: "display" }),
-      text("dk-02-card1-b", 8.5, 45, 37, 19, "Fumbling with keys instead of facing the room.", 22, { color: MUTED }),
-      box("dk-02-card2", 52, 33, 42, 34, SOFT),
-      text("dk-02-card2-h", 54.5, 36, 37, 9, "<b>Holding a clicker</b>", 28, { fontFamily: "display" }),
-      text("dk-02-card2-b", 54.5, 45, 37, 19, "Forward and back. That's all it can do.", 22, { color: MUTED }),
-      text(
-        "dk-02-punch",
-        6,
-        74,
-        88,
-        14,
-        "An investor asks for your metrics. A clicker can't pull them up.",
-        28,
-        { color: COBALT, fontFamily: "display" }
-      ),
+      {
+        id: "dk-02-scene",
+        type: "image",
+        x: 6,
+        y: 30,
+        w: 88,
+        h: 62,
+        src: "/demo/stage-problem.svg",
+        alt: "A presenter on stage with a clicker; the laptop with the spreadsheet is left behind on the podium.",
+        fit: "contain",
+      },
+      // Callouts sit on the white pills drawn in the illustration.
+      text("dk-02-clicker", 59.9, 43.2, 21.1, 5.6, "<b>Forward and back. That's it.</b>", 17, { color: COBALT, align: "center", verticalAlign: "middle" }),
+      text("dk-02-walk", 35.7, 83.9, 28.1, 5.6, "<b>Need a spreadsheet? Walk back.</b>", 17, { color: COBALT, align: "center", verticalAlign: "middle" }),
     ],
     speakerNotes:
       "Either you're behind your screen fumbling with keys, or you're limited by a clicker that only goes forward and back. What if an investor asks to see your metrics? What if you want to edit slides while you practice out loud? A clicker can't do any of that.",
@@ -219,6 +217,12 @@ const SLIDES: SlideInput[] = [
     topicKeywords: ["close", "end", "thank you", "closing"],
   },
 ];
+
+/**
+ * Bump when this deck changes in code: browsers that already saved it get the new version on
+ * their next load (replacing their copy, live edits included). Deleted copies stay deleted.
+ */
+export const DECKLIN_PITCH_REVISION = 2;
 
 export const DECKLIN_PITCH_DECK: PitchDeck = {
   id: "decklin-60s-pitch",
