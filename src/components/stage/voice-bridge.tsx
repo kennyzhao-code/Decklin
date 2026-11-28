@@ -125,7 +125,11 @@ export function VoiceBridge() {
     rec.onresult = (e) => {
       fails = 0;
       for (let i = e.resultIndex; i < e.results.length; i++) {
-        if (e.results[i].isFinal) send({ type: "heard", text: e.results[i][0].transcript });
+        if (!e.results[i].isFinal) continue;
+        const text = e.results[i][0].transcript;
+        send({ type: "heard", text });
+        // Practice's live editing listens for "Decklin, <edit>" in the same transcript.
+        window.dispatchEvent(new CustomEvent("decklin:heard", { detail: text }));
       }
     };
     rec.onerror = (e) => {

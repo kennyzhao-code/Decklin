@@ -302,3 +302,23 @@ function loadImage(src: string) {
 /** Only allow image sources that can't run code. */
 export const safeImageSrc = (src: string) =>
   /^(data:image\/|blob:|https?:\/\/|\/)/i.test(src) ? src : "";
+
+/**
+ * Keep a canvas slide's title (used by voice commands and the slide list) in step with its
+ * first text box, as long as the title was following that text (or was empty/placeholder).
+ * Returns the new title, or null if it shouldn't change.
+ */
+export function followTitle(
+  slide: Pick<PitchSlide, "title" | "elements">,
+  nextElements: SlideElement[]
+): string | null {
+  const firstText = (els?: SlideElement[]) => els?.find((e): e is TextElement => e.type === "text");
+  const before = firstText(slide.elements);
+  const after = firstText(nextElements);
+  const oldText = before ? plainText(before.html) : "";
+  const newText = after ? plainText(after.html) : "";
+  const follows =
+    !slide.title.trim() || /^untitled slide$/i.test(slide.title.trim()) || slide.title === oldText;
+  if (!newText || /^click to (add|edit)/i.test(newText) || !follows || newText === slide.title) return null;
+  return newText.slice(0, 120);
+}
