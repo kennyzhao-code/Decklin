@@ -37,6 +37,7 @@ import {
 import { SlideRenderer } from "@/components/stage/slide-renderer";
 import { CanvasSlideView } from "@/components/stage/canvas-slide";
 import { SlideCanvasEditor } from "@/components/editor/slide-canvas-editor";
+import { TransitionPicker } from "@/components/editor/transition-picker";
 import { defaultCanvasElements, elementsFromSlide, followTitle } from "@/lib/canvas";
 import { AssetOverlayDrawer } from "@/components/stage/asset-overlay-drawer";
 import { usePodium } from "@/context/podium-context";
@@ -753,6 +754,24 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
                 slide.
               </p>
             </div>
+          )}
+
+          {activeSlide && (
+            <TransitionPicker
+              slideCode={activeSlide.code}
+              slideTitle={activeSlide.title}
+              previousTitle={activeDeck.slides[activeSlide.index - 1]?.title}
+              value={activeSlide.transition ?? "none"}
+              onChange={(transition) =>
+                updateSlide(activeDeck.id, activeSlide.id, { transition })
+              }
+              onApplyToAll={() => {
+                const transition = activeSlide.transition ?? "none";
+                activeDeck.slides.forEach((s) =>
+                  updateSlide(activeDeck.id, s.id, { transition })
+                );
+              }}
+            />
           )}
 
           <div className="space-y-3">

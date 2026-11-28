@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { SlideRenderer } from "@/components/stage/slide-renderer";
+import { SlideTransitionStage } from "@/components/stage/slide-transition";
 import { AssetOverlayDrawer } from "@/components/stage/asset-overlay-drawer";
 import { VoiceBridge } from "@/components/stage/voice-bridge";
 import { LiveEditFeed } from "@/components/practice/live-edit-feed";
@@ -291,20 +292,26 @@ export function PracticeSurface({ deckId }: PracticeSurfaceProps) {
                   flash ? "ring-4 ring-cobalt/40" : "ring-0 ring-transparent"
                 }`}
               >
-                <SlideRenderer
-                  slide={activeSlide}
-                  totalSlides={activeDeck.slides.length}
-                  linkedAsset={slideLinkedAsset}
-                  darkStage={darkStage}
-                  onTriggerLinkedAsset={() => {
-                    if (!slideLinkedAsset) return;
-                    if (slideLinkedAsset.kind === "demo") {
-                      playDemo(slideLinkedAsset.key);
-                    } else {
-                      openAsset(slideLinkedAsset.id);
-                    }
-                  }}
-                />
+                <SlideTransitionStage
+                  stageKey={activeSlide.id}
+                  index={currentSlideIndex}
+                  transition={activeSlide.transition}
+                >
+                  <SlideRenderer
+                    slide={activeSlide}
+                    totalSlides={activeDeck.slides.length}
+                    linkedAsset={slideLinkedAsset}
+                    darkStage={darkStage}
+                    onTriggerLinkedAsset={() => {
+                      if (!slideLinkedAsset) return;
+                      if (slideLinkedAsset.kind === "demo") {
+                        playDemo(slideLinkedAsset.key);
+                      } else {
+                        openAsset(slideLinkedAsset.id);
+                      }
+                    }}
+                  />
+                </SlideTransitionStage>
               </div>
             )
           )}
