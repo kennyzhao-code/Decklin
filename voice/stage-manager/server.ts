@@ -70,17 +70,24 @@ function context() {
   ].join("\n");
 }
 
+// Try the whole utterance, then each clause from the last one back: in "Hey everyone, I'll now go
+// over our metrics" the command is the last clause. Each clause must still match a pattern whole.
+function resolve(heard: string): Cmd | null {
+  const clauses = heard.split(/[,.;!?]+/).map(clean).filter(Boolean).reverse();
+  for (const c of [clean(heard), ...clauses]) { const cmd = matchFixed(c); if (cmd) return cmd; }
+  return null;
+}
+
+const allowedDuringDemo = (cmd: Cmd | null) =>
+  !!cmd && (cmd.type === "CLOSE" || cmd.type === "UNDO" || (cmd.type === "MEDIA" && cmd.action === "pause"));
+
 function transcriptHook(p: { transcript?: string }) {
   const heard = String(p.transcript ?? "");
   if (!pageConnected()) return {}; // not presenting: stay out of the way
   const said = clean(heard);
-  // Try the whole utterance, then each clause from the last one back: in "Hey everyone, I'll now go
-  // over our metrics" the command is the last clause. Each clause must still match a pattern whole.
-  const clauses = heard.split(/[,.;!?]+/).map(clean).filter(Boolean).reverse();
-  let cmd: Cmd | null = null;
-  for (const c of [said, ...clauses]) if ((cmd = matchFixed(c))) break;
+  const cmd = resolve(heard);
   // While the demo plays, its own audio can reach the mic: only pause, close and undo get through.
-  if (state.media === "playing" && !(cmd && (cmd.type === "CLOSE" || cmd.type === "UNDO" || (cmd.type === "MEDIA" && cmd.action === "pause")))) {
+  if (state.media === "playing" && !allowedDuringDemo(cmd)) {
     log("hook_blocked_media", { heard });
     return { decision: "block", reason: "demo playing" };
   }
@@ -103,11 +110,12 @@ function transcriptHook(p: { transcript?: string }) {
   return { additionalContext: context() };
 }
 
-// ---- Ambient lane: the page's always-on speech recognition hears the whole talk ----
-// Much stricter than the hook, which only hears deliberate push-to-talk turns: never calls the
-// agent, whole phrase or last clause only, no bare words, state checks, cooldown, silent failures.
+// ---- Wake-word lane: the page's always-on speech recognition hears the whole talk ----
+// VoiceOS 0.1.43 never starts its own wake-word listener, so we do it: only speech containing the
+// wake word counts, and only the words after its last mention ("…our growth. Jarvis, next slide").
+// Everything else is the presenter talking to the room: ignored and not logged. Never calls the agent.
+const WAKE = /\b(?:jarvis|podium)\b/i;
 let lastAction = { said: "", cmd: "", t: 0, source: "" };
-let lastAmbient = 0;
 // Chrome and VoiceOS can both hear one command: act once within 2.5 s. Same words OR same command:
 // words catch "go back" (CLOSE first, then PREV once the asset is gone), the command catches
 // "…our growth, next slide" vs "next slide".
@@ -118,34 +126,22 @@ const remember = (cmd: Cmd, heard: string, source: string) => {
   lastAction = { said: clean(heard), cmd: JSON.stringify(cmd), t: Date.now(), source };
 };
 
-// Rules for speech that wasn't addressed to us: "Next, I want to cover pricing", "and that's it",
-// "our go-to-market plan", "we'll continue to grow" must not change the screen.
-function ambientOk(cmd: Cmd, s: string): boolean {
-  switch (cmd.type) {
-    case "NEXT": return /\b(slide|one)\b/.test(s); // "next slide", "next one"; not bare "next"/"continue"
-    case "PREV": return /\b(slide|one|go back)\b/.test(s);
-    case "CLOSE": return !!state.asset && !/^that's /.test(s);
-    case "MEDIA": return cmd.action === "pause" ? state.media === "playing" : /\b(demo|video)\b/.test(s);
-    case "GOTO": return /\bslide\b/.test(s) || /^(jump|skip|flip)\b/.test(s);
-    case "OPEN": case "UNDO": return true; // explicit verbs + an exact asset name / "undo"
-  }
-}
-
 function ambient(heard: string) {
   if (!pageConnected()) return;
-  const clauses = heard.split(/[,.;!?]+/).map(clean).filter(Boolean);
-  let cmd: Cmd | null = null;
-  for (const c of [clean(heard), clauses.at(-1) ?? ""]) {
-    const m = c ? matchFixed(c) : null;
-    if (m && ambientOk(m, c)) { cmd = m; break; }
+  const parts = heard.split(WAKE);
+  if (parts.length < 2) return; // no wake word: not addressed to us
+  const command = parts[parts.length - 1].replace(/^[\s,.:!?-]+/, "").trim();
+  const cmd = command ? resolve(command) : null;
+  if (!cmd) return log("wake_ignored", { heard: command });
+  const why = state.media === "playing" && !allowedDuringDemo(cmd) ? "demo playing"
+    : isDuplicate(cmd, command, "ambient") ? "duplicate" : null;
+  if (why) return log("wake_blocked", { heard: command, why });
+  remember(cmd, command, "ambient");
+  try {
+    dispatch(cmd, "wake", command);
+  } catch (e) {
+    notifyPage({ type: "error", error: (e as Error).message, heard: command });
   }
-  if (!cmd) return log("ambient_ignored", { heard });
-  const why = state.media === "playing" && !(cmd.type === "CLOSE" || cmd.type === "UNDO" || (cmd.type === "MEDIA" && cmd.action === "pause"))
-    ? "demo playing" : Date.now() - lastAmbient < 1500 ? "cooldown" : isDuplicate(cmd, heard, "ambient") ? "duplicate" : null;
-  if (why) return log("ambient_blocked", { heard, why });
-  lastAmbient = Date.now();
-  remember(cmd, heard, "ambient");
-  try { dispatch(cmd, "ambient", heard); } catch (e) { log("ambient_failed", { heard, error: String(e) }); }
 }
 setOnHeard(ambient);
 

@@ -6,8 +6,9 @@
 // - Applies each state the server sends ("next slide", "pull up the metrics", ...) through the
 //   normal Podium actions, so undo, the cue log and popups behave as if clicked.
 // - Reports local navigation (keys, clicks) back, so voice always starts from what's on screen.
-// - Optional always-on listening (press L): Chrome transcribes the talk and the server acts only on
-//   explicit commands. Off by default; the main path is VoiceOS with a wake word ("Podium, next slide").
+// - Wake-word listening (on in Present; L toggles): Chrome transcribes the talk and the server acts
+//   only on speech that says "Jarvis" ("Jarvis, next slide"). VoiceOS 0.1.43 never starts its own
+//   wake-word listener, so this is how no-shortcut control works. VoiceOS push-to-talk still works.
 // Shows nothing unless voice is offline or a command failed (one dim line, bottom-right).
 import { useEffect, useRef, useState } from "react";
 import { usePodium } from "@/context/podium-context";
@@ -37,7 +38,7 @@ export function VoiceBridge() {
   // by clicks, which would otherwise make the server block voice while nothing is playing.
   const media = useRef<StageState["media"]>("idle");
   const [note, setNote] = useState("voice offline");
-  const [ambient, setAmbient] = useState(false);
+  const [ambient, setAmbient] = useState(true);
   const noteTimer = useRef<ReturnType<typeof setTimeout>>();
 
   const flash = (text: string) => {
@@ -106,14 +107,14 @@ export function VoiceBridge() {
   useEffect(sendHello, [podium.activeDeck]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(sendSync, [podium.currentSlideIndex, podium.activeAssetId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Always-on listening (opt-in with L, only while Present's mic is armed): Chrome's speech
-  // recognition sends each finished phrase to the server, which acts only on explicit commands.
+  // Wake-word listening (while Present's mic is armed; L toggles): Chrome's speech recognition sends
+  // each finished phrase to the server, which ignores anything without "Jarvis".
   // Chrome sends this audio to Google for recognition.
   useEffect(() => {
     if (!ambient || !podium.micListening) return;
     const w = window as unknown as { SpeechRecognition?: new () => SpeechRec; webkitSpeechRecognition?: new () => SpeechRec };
     const Recognition = w.SpeechRecognition ?? w.webkitSpeechRecognition;
-    if (!Recognition) { flash("always-on listening needs Chrome"); setAmbient(false); return; }
+    if (!Recognition) { flash("wake word needs Chrome"); setAmbient(false); return; }
     let active = true;
     const rec = new Recognition();
     rec.continuous = true;
@@ -126,21 +127,21 @@ export function VoiceBridge() {
     };
     rec.onerror = (e) => {
       if (e.error === "not-allowed" || e.error === "service-not-allowed") { active = false; setAmbient(false); flash("microphone blocked"); }
-      else if (e.error === "network") flash("always-on listening needs internet");
+      else if (e.error === "network") flash("wake word needs internet");
     };
     // Chrome ends sessions after silence or about a minute: restart while still on.
     rec.onend = () => { if (active) setTimeout(() => { if (active) try { rec.start(); } catch {} }, 250); };
     try { rec.start(); } catch {}
-    flash("always-on listening on");
+    flash("listening for “Jarvis”");
     return () => { active = false; rec.abort(); };
   }, [ambient, podium.micListening]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // L toggles always-on listening.
+  // L toggles wake-word listening.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = document.activeElement?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key.toLowerCase() === "l") setAmbient((on) => { if (on) flash("always-on listening off"); return !on; });
+      if (e.key.toLowerCase() === "l") setAmbient((on) => { if (on) flash("not listening for “Jarvis”"); return !on; });
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
