@@ -89,7 +89,8 @@ export function VoiceBridge() {
       socket.current = ws;
       // On (re)connect the page is the authority: send our deck and where we are.
       ws.onopen = () => { setNote(""); sendHello(); sendSync(); };
-      ws.onclose = () => { setNote("voice offline"); if (!stopped) retry = setTimeout(connect, 1500); };
+      // Ignore a superseded socket closing late (React StrictMode mounts twice in dev).
+      ws.onclose = () => { if (socket.current !== ws) return; setNote("voice offline"); if (!stopped) retry = setTimeout(connect, 1500); };
       ws.onmessage = (e) => {
         const m: ServerMessage = JSON.parse(String(e.data));
         if (m.type === "error" && m.error) return flash(m.error);
@@ -116,21 +117,24 @@ export function VoiceBridge() {
     const Recognition = w.SpeechRecognition ?? w.webkitSpeechRecognition;
     if (!Recognition) { flash("wake word needs Chrome"); setAmbient(false); return; }
     let active = true;
+    let fails = 0; // consecutive sessions that ended in an error: back off restarts
     const rec = new Recognition();
     rec.continuous = true;
     rec.interimResults = false;
     rec.lang = "en-US";
     rec.onresult = (e) => {
+      fails = 0;
       for (let i = e.resultIndex; i < e.results.length; i++) {
         if (e.results[i].isFinal) send({ type: "heard", text: e.results[i][0].transcript });
       }
     };
     rec.onerror = (e) => {
       if (e.error === "not-allowed" || e.error === "service-not-allowed") { active = false; setAmbient(false); flash("microphone blocked"); }
-      else if (e.error === "network") flash("wake word needs internet");
+      else if (e.error === "network") { fails++; flash("wake word needs internet"); }
+      else if (e.error === "audio-capture") { fails++; flash("no microphone"); }
     };
     // Chrome ends sessions after silence or about a minute: restart while still on.
-    rec.onend = () => { if (active) setTimeout(() => { if (active) try { rec.start(); } catch {} }, 250); };
+    rec.onend = () => { if (active) setTimeout(() => { if (active) try { rec.start(); } catch {} }, Math.min(250 * 2 ** fails, 8000)); };
     try { rec.start(); } catch {}
     flash("listening for “Jarvis”");
     return () => { active = false; rec.abort(); };

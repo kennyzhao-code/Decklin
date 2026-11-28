@@ -65,11 +65,12 @@ function context() {
   return [
     "[Stage Manager: live presentation in progress]",
     `On screen: slide ${sm.slide} of ${sm.total}, "${sm.title}". Asset open: ${sm.asset ?? "none"}. Demo: ${sm.media}.`,
-    `Slides: ${deck.slides.map((s, i) => `${i + 1} ${s.title}`).join(" · ")}`,
+    `The speaker is presenting to a room. If they are asking to change what is on screen, call exactly one Stage Manager tool now, using the slide and asset names listed here. "Back to the presentation" means close_asset. If it is not a request about the screen, do nothing and say nothing.`,
     // At most 3 aliases each: deck text can come from an imported deck, so keep what reaches the agent small.
-    `Assets: ${deck.assets.map((a) => `${a.name} (also: ${a.aliases.slice(0, 3).join(", ")})`).join(" · ")}`,
-    `The speaker is presenting to a room. If they are asking to change what is on screen, call exactly one Stage Manager tool now, using the names above. "Back to the presentation" means close_asset. If it is not a request about the screen, do nothing and say nothing.`,
-  ].join("\n");
+    `Assets: ${deck.assets.map((a) => `${a.name} (also: ${a.aliases.slice(0, 3).join(", ")})`).join(" · ")}`.slice(0, 600),
+    // Last: VoiceOS keeps only the first 2,000 characters of a hook's context; get_state has every title.
+    `Slides: ${deck.slides.map((s, i) => `${i + 1} ${s.title}`).join(" · ")}`,
+  ].join("\n").slice(0, 2000);
 }
 
 // Try the whole utterance, then each clause from the last one back: in "Hey everyone, I'll now go
@@ -116,7 +117,9 @@ function transcriptHook(p: { transcript?: string }) {
 // VoiceOS 0.1.43 never starts its own wake-word listener, so we do it: only speech containing the
 // wake word counts, and only the words after its last mention ("…our growth. Jarvis, next slide").
 // Everything else is the presenter talking to the room: ignored and not logged. Never calls the agent.
-const WAKE = /\b(?:jarvis|podium)\b/i;
+// Only "Jarvis": "Podium" is the product name and comes up in the pitch itself.
+const WAKE = /\bjarvis\b/i;
+let armedUntil = 0; // a bare "Jarvis" was just heard: the next phrase is the command
 let lastAction = { said: "", cmd: "", t: 0, source: "" };
 // Chrome and VoiceOS can both hear one command: act once within 2.5 s. Same words OR same command:
 // words catch "go back" (CLOSE first, then PREV once the asset is gone), the command catches
@@ -130,14 +133,19 @@ const remember = (cmd: Cmd, heard: string, source: string) => {
 
 function ambient(heard: string) {
   if (!pageConnected()) return;
-  const parts = heard.split(WAKE);
-  if (parts.length < 2) {
+  const parts = heard.split(WAKE).map((s) => s.replace(/^[\s,.:!?-]+/, "").trim());
+  const armed = Date.now() < armedUntil;
+  armedUntil = 0;
+  if (parts.length < 2 && !armed) {
     // Not addressed to us. Log only phrases that would have been a command with the wake word, so
     // a misheard "Jarvis" ("Travis, go back") shows up for tuning; ordinary talk is never logged.
     if (resolve(heard)) log("wake_missing", { heard });
     return;
   }
-  const command = parts[parts.length - 1].replace(/^[\s,.:!?-]+/, "").trim();
+  // The words after the last "Jarvis" that has any ("Jarvis, next slide. Thanks Jarvis" still works).
+  // A bare "Jarvis" (Chrome finalised it alone after a pause) arms the next phrase for 4 s.
+  const command = parts.length < 2 ? parts[0] : parts.slice(1).filter(Boolean).pop() ?? "";
+  if (!command) { armedUntil = Date.now() + 4000; return; }
   const cmd = command ? resolve(command) : null;
   if (!cmd) {
     log("wake_ignored", { heard: command });

@@ -10,7 +10,7 @@ A sample deck you can drive with your voice through VoiceOS. One folder, no depe
 | `deck.json` | The sample deck: slide titles/keywords and the assets (Metrics, Demo) |
 | `deck.html` | The sample deck page (placeholder until the real frontend lands) |
 | `deploy.ts` | Bundles everything into one `server.ts` and copies it into the VoiceOS app folder (see Run it) |
-| `standalone.ts` | Runs the deck without VoiceOS, keyboard only |
+| `standalone.ts` | Runs the deck server without VoiceOS (keyboard and the Jarvis wake word work) |
 
 ## Run it
 
@@ -32,7 +32,7 @@ A sample deck you can drive with your voice through VoiceOS. One folder, no depe
 
 After editing any file: `bun deploy.ts`, toggle the app off and on in VoiceOS, then refresh the page.
 
-Without VoiceOS (keyboard only, e.g. for frontend work): `bun standalone.ts`. Don't run it while
+Without VoiceOS (keyboard and "Jarvis", e.g. for frontend work): `bun standalone.ts`. Don't run it while
 the VoiceOS integration is on, since both want port 4317.
 
 ## Web app bridge (Podium)
@@ -55,7 +55,8 @@ Run both: VoiceOS runs this server; `npm run dev` at the repo root, then open a 
 |---|---|---|
 | "next slide", "let's move on to the next slide" | hook | instant, no AI involved |
 | "go back", "go to slide 5", "back to the presentation", "play the demo", "pause", "undo that" | hook | instant |
-| "let's pull up the metrics", "jump to pricing", "I'll now go over our numbers" | agent | VoiceOS agent picks a tool, using the slide list our hook adds |
+| "let's pull up the metrics", "jump to pricing", "I'll now go over our numbers" | hook | instant: slide titles and asset names are matched locally |
+| "show them the numbers thing", "what's on the next slide?" | agent | VoiceOS agent picks a tool, using the slide list our hook adds |
 | anything while the demo plays | hook | blocked, except pause / close / undo |
 
 Keys on the page: → ← (and clicker PageUp/PageDown), 1–8, M metrics, D demo, P play/pause,
@@ -80,8 +81,8 @@ It holds real transcripts, so it stays on this Mac (`*.jsonl` is git-ignored).
   fake the origin; the most it can do is the same.
 - Deck text reaching the agent is capped and flattened (titles 80 chars, 3 aliases per asset in the
   agent's context). Only present decks you trust: an imported deck's titles become agent input.
-- Audio: VoiceOS streams the mic to its own speech provider. Optional always-on listening (L in
-  Podium) uses Chrome's recognition, which sends audio to Google.
+- Audio: VoiceOS streams the mic to its own speech provider. Wake-word listening (on in Podium's
+  Present mode, L toggles it) uses Chrome's recognition, which sends audio to Google.
 - When the deck page is closed, the hook does nothing, nothing is logged, and VoiceOS behaves as normal.
   **Close the deck tab when the talk ends**: while it's open, short words like "pause" or "next" belong to the deck.
 - For the pitch: use overlay assets (Chrome blocks popups opened by voice), and run Podium as a
