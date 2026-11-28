@@ -1,0 +1,74 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: #FFFFFF;
+    --foreground: #0A0A0A;
+    --primary: #0047FF;
+    --primary-foreground: #FFFFFF;
+    --secondary: #F5F5F5;
+    --secondary-foreground: #0A0A0A;
+    --muted: #F5F5F5;
+    --muted-foreground: #525252;
+    --accent: #0047FF;
+    --accent-foreground: #FFFFFF;
+    --destructive: #0A0A0A;
+    --destructive-foreground: #FFFFFF;
+    --border: #0A0A0A;
+    --input: #0A0A0A;
+    --ring: #0047FF;
+  }
+
+  * {
+    border-color: var(--border);
+    box-shadow: none !important;
+    border-radius: 0px !important;
+  }
+
+  html {
+    background-color: #FFFFFF;
+    color: #0A0A0A;
+    font-family: "IBM Plex Sans", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: #FFFFFF;
+    color: #0A0A0A;
+    overflow-x: hidden;
+  }
+
+  ::selection {
+    background-color: #0047FF;
+    color: #FFFFFF;
+  }
+}
+
+/* Crisp Swiss architectural grid utilities */
+.swiss-hairline-b {
+  border-bottom: 1px solid #0A0A0A;
+}
+
+.swiss-hairline-t {
+  border-top: 1px solid #0A0A0A;
+}
+
+.swiss-hairline-r {
+  border-right: 1px solid #0A0A0A;
+}
+
+.swiss-hairline-l {
+  border-left: 1px solid #0A0A0A;
+}
+
+.swiss-muted-b {
+  border-bottom: 1px solid #D4D4D4;
+}
+
+.swiss-muted-r {
+  border-right: 1px solid #D4D4D4;
+}
