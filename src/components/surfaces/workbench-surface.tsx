@@ -8,6 +8,7 @@ import {
   ArrowUp,
   Copy,
   Eye,
+  Maximize2,
   Mic,
   Plus,
   Trash2,
@@ -235,13 +236,24 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
           </Dialog>
 
           <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              router.push(`/practice/${activeDeck.id}`);
+            }}
+          >
+            <Mic className="h-3.5 w-3.5" />
+            Practice
+          </Button>
+
+          <Button
             variant="default"
             size="sm"
             onClick={() => {
               router.push(`/present/${activeDeck.id}`);
             }}
           >
-            <Mic className="h-3.5 w-3.5" />
+            <Maximize2 className="h-3.5 w-3.5" />
             Present
           </Button>
         </div>
