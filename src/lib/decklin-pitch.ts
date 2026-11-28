@@ -2,7 +2,8 @@ import type { PitchDeck, PitchSlide, ShapeElement, TextElement } from "@/lib/pit
 
 /**
  * The 60-second pitch for Decklin, presented with Decklin. Follows the demo script:
- * opening → problem → product → voice demo → live edits → close. (The payoff is the real notes
+ * opening → problem → voice demo → live edits → close. (The product tour happens in the web app
+ * between the problem and the demo.) (The payoff is the real notes
  * page: the presenter ends the deck with X.)
  *
  * Slide 5 has deliberate mistakes for the live-edit demo: the "you're" typo, an oversized title
@@ -109,31 +110,6 @@ const SLIDES: SlideInput[] = [
     topicKeywords: ["problem", "clicker", "laptop", "pain"],
   },
   {
-    id: "dk-03",
-    section: "PRODUCT",
-    title: "Bring a deck, or let AI build one. Then just talk.",
-    elements: [
-      label("dk-03-label", "MEET DECKLIN"),
-      text("dk-03-title", 6, 13, 88, 16, "Bring a deck, or let AI build one. Then just talk.", 42, { fontFamily: "display" }),
-      box("dk-03-c1", 6, 33, 27.3, 46, TINT),
-      text("dk-03-c1-n", 8, 35, 10, 12, "<b>1</b>", 48, { fontFamily: "display", color: COBALT }),
-      text("dk-03-c1-h", 8, 48, 23.3, 8, "<b>Upload or generate</b>", 24, { fontFamily: "display" }),
-      text("dk-03-c1-b", 8, 57, 23.3, 20, "Import your slides, or turn notes and a metrics CSV into a draft.", 19, { color: MUTED }),
-      box("dk-03-c2", 36.35, 33, 27.3, 46, TINT),
-      text("dk-03-c2-n", 38.35, 35, 10, 12, "<b>2</b>", 48, { fontFamily: "display", color: COBALT }),
-      text("dk-03-c2-h", 38.35, 48, 23.3, 8, "<b>Present by voice</b>", 24, { fontFamily: "display" }),
-      text("dk-03-c2-b", 38.35, 57, 23.3, 20, "Change slides, pull up metrics, switch to Excel. No keys.", 19, { color: MUTED }),
-      box("dk-03-c3", 66.7, 33, 27.3, 46, TINT),
-      text("dk-03-c3-n", 68.7, 35, 10, 12, "<b>3</b>", 48, { fontFamily: "display", color: COBALT }),
-      text("dk-03-c3-h", 68.7, 48, 23.3, 8, "<b>Walk out with notes</b>", 24, { fontFamily: "display" }),
-      text("dk-03-c3-b", 68.7, 57, 23.3, 20, "Transcript, next steps and a follow-up email draft.", 19, { color: MUTED }),
-      text("dk-03-foot", 6, 85, 60, 6, "Built on VoiceOS", 16, { color: MUTED }),
-    ],
-    speakerNotes:
-      "That's where Decklin comes in: your personal pitching companion, built on VoiceOS. Upload an existing deck or use our AI generator to create one on the spot, then control everything with your voice.",
-    topicKeywords: ["product", "solution", "how it works", "features"],
-  },
-  {
     id: "dk-04",
     section: "LIVE DEMO",
     title: "Just say it",
@@ -201,7 +177,7 @@ const SLIDES: SlideInput[] = [
  * Bump when this deck changes in code: browsers that already saved it get the new version on
  * their next load (replacing their copy, live edits included). Deleted copies stay deleted.
  */
-export const DECKLIN_PITCH_REVISION = 5;
+export const DECKLIN_PITCH_REVISION = 6;
 
 export const DECKLIN_PITCH_DECK: PitchDeck = {
   id: "decklin-60s-pitch",
