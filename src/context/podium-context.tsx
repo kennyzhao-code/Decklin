@@ -288,6 +288,8 @@ export function PodiumProvider({ children }: { children: React.ReactNode }) {
             layout: partial?.layout ?? "thesis",
             imageUrl: partial?.imageUrl,
             htmlSnippet: partial?.htmlSnippet,
+            elements: partial?.elements,
+            background: partial?.background,
           };
           const nextSlides = reindexSlides([...d.slides, newSlide]);
           setCurrentSlideIndex(nextSlides.length - 1);

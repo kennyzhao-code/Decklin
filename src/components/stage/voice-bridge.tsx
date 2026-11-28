@@ -33,7 +33,10 @@ type StageState = { slide: number; asset: string | null; media: "idle" | "playin
 type ServerMessage = { type: string; state?: StageState; cmd?: { type: string } | null; heard?: string | null; error?: string; text?: string };
 type EditUndo = { deckId: string; slideId: string; before: Partial<PitchSlide> };
 
-export function VoiceBridge() {
+/** Present's room recorder (Deepgram, or Chrome speech as its fallback): when it runs, it owns the mic. */
+export type RoomSpeech = { utterances: { id: string; text: string }[]; status: string; backend: string };
+
+export function VoiceBridge({ roomSpeech = null }: { roomSpeech?: RoomSpeech | null }) {
   const podium = usePodium();
   const latest = useRef(podium);
   latest.current = podium;
@@ -61,6 +64,8 @@ export function VoiceBridge() {
     const p = latest.current;
     const slide = p.activeDeck.slides[p.currentSlideIndex];
     if (!slide) return;
+    // Canvas slides (the slide editor) draw only their free-form elements, so a title edit wouldn't show.
+    if (slide.layout === "canvas") return flash("voice edits don't work on canvas slides yet");
     if (editing.current) return flash("still editing…");
     editing.current = true;
     clearTimeout(noteTimer.current);
@@ -182,11 +187,31 @@ export function VoiceBridge() {
   useEffect(sendHello, [podium.activeDeck]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(sendSync, [podium.currentSlideIndex, podium.activeAssetId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Wake-word listening (while Present's mic is armed; L toggles): Chrome's speech recognition sends
-  // each finished phrase to the server, which ignores anything not addressed to "Decklin".
-  // Chrome sends this audio to Google for recognition.
+  // Chrome runs one speech recognition session per browser, so two recognizers knock each other out.
+  // While Present's room recorder runs, the wake lane reads its finished sentences instead of
+  // listening itself; our own recognizer only runs where there's no recorder (Practice, recording
+  // off) or the recorder's Chrome fallback has died.
+  const useRoom = roomSpeech !== null && !(roomSpeech.status === "failed" && roomSpeech.backend === "webspeech");
+  const forwarded = useRef(new Set<string>());
   useEffect(() => {
-    if (!ambient || !podium.micListening) return;
+    if (!useRoom || !roomSpeech) return;
+    for (const u of roomSpeech.utterances) {
+      if (forwarded.current.has(u.id)) continue;
+      forwarded.current.add(u.id);
+      if (ambient && podium.micListening) send({ type: "heard", text: u.text });
+    }
+  }, [roomSpeech?.utterances]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!roomSpeech) return;
+    send({ type: "listen", event: `room_${roomSpeech.status}`, detail: roomSpeech.backend });
+    if (roomSpeech.status === "listening" && ambient) flash("listening for “Decklin”");
+  }, [roomSpeech?.status, roomSpeech?.backend]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Wake-word listening of our own (while the page's mic is armed; L toggles): Chrome's speech
+  // recognition sends each finished phrase to the server, which ignores anything not addressed to
+  // "Decklin". Chrome sends this audio to Google for recognition.
+  useEffect(() => {
+    if (!ambient || !podium.micListening || useRoom) return;
     const w = window as unknown as { SpeechRecognition?: new () => SpeechRec; webkitSpeechRecognition?: new () => SpeechRec };
     const Recognition = w.SpeechRecognition ?? w.webkitSpeechRecognition;
     if (!Recognition) { flash("wake word needs Chrome"); setAmbient(false); return; }
@@ -231,7 +256,7 @@ export function VoiceBridge() {
     begin();
     flash("listening for “Decklin”");
     return () => { active = false; rec.abort(); };
-  }, [ambient, podium.micListening]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ambient, podium.micListening, useRoom]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Tell the server when Present is hidden (another app in front) or visible again, so "back to the
   // slides" state stays right if the presenter returns by hand, and the log shows what happened.

@@ -12,8 +12,20 @@ The vision is in [`project_vision.md`](project_vision.md). The full plan is in
 |---|---|---|---|
 | **Voice + agent** | Sparsh | `voice/` | Working end to end by voice in VoiceOS |
 | **Web app (Decklin)** | Kenny, Andy | repo root (Next.js) | Initial design; voice bridge in `src/components/stage/voice-bridge.tsx` |
-| **Session notes** (proposed) | Andy | `project_vision.md` | Needs a transcript source, see "Findings" |
+| **Session notes** | Parth, Andy | `src/lib/session/`, `src/app/api/notes`, `/notes/[sessionId]` | Working: Deepgram transcript → notes + follow-up email |
 | Deck content, metrics sheet, demo video, demo script | Anyone free | | Open |
+
+
+### Session notes (`src/lib/session/`)
+VoiceOS only passes along speech addressed to it, so notes need a second listener. Present mode
+records the room through Deepgram (Chrome's speech recognition as fallback), stamps every finished
+sentence with the slide that was on screen, and saves the session. Ending the presentation opens
+`/notes/<id>`: one Claude pass turns the tagged transcript into a summary, points per slide,
+questions with the unanswered ones flagged, objections, commitments, and a follow-up email draft.
+
+Needs `DEEPGRAM_API_KEY` (a Member-or-higher key: the browser gets a short-lived token, never the
+key) alongside the existing `TERMINALX26_API_KEY`, which the notes pass uses. Press `T` in present
+mode for the live transcript, which is a debugging view; the corner pill toggles recording.
 
 ### Sparsh: voice + agent (`voice/`)
 Everything from the presenter's voice to a change on screen:

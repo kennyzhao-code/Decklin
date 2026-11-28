@@ -326,7 +326,8 @@ function ambient(heard: string) {
     log("wake_ignored", { heard: command });
     // Looked like a command for us: say so quietly on the deck. Otherwise it was the product name
     // in a sentence ("this is Decklin, the voice-first way to present"): stay silent.
-    if (state.media !== "playing" && (EDIT_RE.test(first) || EDIT_RE.test(clean(command)))) return requestEdit(command, "wake");
+    // Not while another app is in front: nobody would see the slide change (same rule as push-to-talk).
+    if (!away && state.media !== "playing" && (EDIT_RE.test(first) || EDIT_RE.test(clean(command)))) return requestEdit(command, "wake");
     if (STARTS_LIKE_COMMAND.test(first)) notifyPage({ type: "error", error: `didn't catch “${command.slice(0, 40)}”`, heard: command });
     return;
   }
