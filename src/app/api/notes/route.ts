@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import type { SessionNotes, SessionRecord } from "@/lib/session/types";
+import { roomSpeech, type SessionNotes, type SessionRecord } from "@/lib/session/types";
 
 /**
  * One model pass at the end of a session: the slide-stamped transcript in,
@@ -35,11 +35,14 @@ export async function POST(request: Request) {
   }
 
   const session = (await request.json()) as SessionRecord;
-  if (!session?.utterances?.length) {
+  // Instructions to Decklin ("Decklin, make the title bigger") are how the deck
+  // was driven, not what the meeting was about.
+  const spoken = Array.isArray(session?.utterances) ? roomSpeech(session) : [];
+  if (!spoken.length) {
     return NextResponse.json({ error: "This session captured no speech." }, { status: 400 });
   }
 
-  const transcript = session.utterances
+  const transcript = spoken
     .map((u) => {
       const mins = Math.floor(u.at / 60000);
       const secs = Math.floor((u.at % 60000) / 1000);

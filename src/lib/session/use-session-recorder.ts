@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { classifyUtterance, matchesExecuted } from "@/lib/voice/addressed";
 import { createTranscriber, type Transcriber, type TranscriberStatus } from "./transcriber";
 import {
   saveSession,
@@ -29,8 +30,12 @@ export interface SessionRecorder {
   error: string | null;
   utterances: Utterance[];
   backend: TranscriptBackend;
-  /** Writes the session to storage and returns its id, or null if nothing was captured. */
-  finish: (actions: SessionAction[]) => string | null;
+  /**
+   * Writes the session to storage and returns its id, or null if nothing was
+   * captured. `executed` is what the voice lane acted on this session, used to
+   * mark instructions that the text rules alone would have missed.
+   */
+  finish: (actions: SessionAction[], executed?: string[]) => string | null;
 }
 
 const newId = () =>
@@ -69,6 +74,18 @@ export function useSessionRecorder(input: SessionRecorderInput): SessionRecorder
   /** The backend `status` belongs to: for one render after a backend switch it is still the old one's. */
   const ran = useRef(backend);
 
+  // Slide changes bound the spans. Recording stays on across a pause, so this
+  // runs on every move while a session exists, not only while listening.
+  useEffect(() => {
+    const record = session.current;
+    if (!record) return;
+    const open = record.slideSpans[record.slideSpans.length - 1];
+    if (open && open.slideIndex === slideIndex) return;
+    const at = Date.now() - startedAt.current;
+    if (open && open.to === null) open.to = at;
+    record.slideSpans.push({ slideIndex, slideTitle, from: at, to: null });
+  }, [slideIndex, slideTitle]);
+
   useEffect(() => {
     if (!active) return;
 
@@ -89,7 +106,9 @@ export function useSessionRecorder(input: SessionRecorderInput): SessionRecorder
         source: backend,
         utterances: [],
         actions: [],
+        slideSpans: [{ slideIndex, slideTitle, from: 0, to: null }],
         notes: null,
+        deckFixes: null,
       };
       setSessionId(id);
       setUtterances([]);
@@ -116,6 +135,9 @@ export function useSessionRecorder(input: SessionRecorderInput): SessionRecorder
           slideIndex: context.current.slideIndex,
           slideTitle: context.current.slideTitle,
           assetTitle: context.current.assetTitle,
+          // First pass, from the words alone. finish() revisits this with the
+          // stronger evidence of what the voice lane actually executed.
+          addressedToAgent: classifyUtterance(text).addressed,
         };
 
         // The presenter is whoever has spoken the most, recomputed every line.
@@ -158,12 +180,24 @@ export function useSessionRecorder(input: SessionRecorderInput): SessionRecorder
     // deckId/deckTitle changes mid-session would mean a different deck entirely.
   }, [active, backend, deckId, deckTitle]);
 
-  const finish = useCallback((actions: SessionAction[]): string | null => {
+  const finish = useCallback((actions: SessionAction[], executed: string[] = []): string | null => {
     const record = session.current;
     transcriber.current?.stop();
     if (!record || record.utterances.length === 0) return null;
     record.endedAt = new Date().toISOString();
     record.actions = actions;
+    const open = record.slideSpans[record.slideSpans.length - 1];
+    if (open && open.to === null) open.to = Date.now() - startedAt.current;
+
+    // Ground truth beats pattern matching: a sentence the app acted on was
+    // addressed to it, even when the wake word came through mangled.
+    const ran = [...executed, ...actions.map((a) => a.utterance)].filter(Boolean);
+    if (ran.length) {
+      for (const u of record.utterances) {
+        if (!u.addressedToAgent && matchesExecuted(u.text, ran)) u.addressedToAgent = true;
+      }
+    }
+
     saveSession(record);
     return record.id;
   }, []);

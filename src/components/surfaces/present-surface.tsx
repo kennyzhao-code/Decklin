@@ -13,6 +13,7 @@ import { looksLikeNavigation } from "@/lib/live-edit/voice";
 import { usePodium } from "@/context/podium-context";
 import { useSessionRecorder } from "@/lib/session/use-session-recorder";
 import type { SessionAction, TranscriptBackend } from "@/lib/session/types";
+import { WAKE_KEYTERMS } from "@/lib/voice/addressed";
 
 interface PresentSurfaceProps {
   deckId?: string;
@@ -54,7 +55,9 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
   const keyterms = useMemo(() => {
     const seen = new Set<string>();
     return [
-      "Decklin",
+      // The wake word first: it decides what stays out of the notes, so it must
+      // survive transcription before any deck term does.
+      ...WAKE_KEYTERMS,
       activeDeck.title,
       ...activeDeck.slides.flatMap((s) => [s.title, ...s.topicKeywords]),
       ...activeDeck.assets.flatMap((a) => [a.title, a.key, ...a.voiceAliases]),
@@ -160,7 +163,10 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
     }));
     // A session with speech in it is worth reading back; otherwise go where the
     // presenter came from.
-    const savedId = recorder.finish(actions);
+    // Everything the voice lane acted on: spoken edits plus stage commands. A
+    // sentence that moved the deck was spoken to Decklin, not to the room.
+    const executed = liveEdits.entries.map((e) => e.instruction);
+    const savedId = recorder.finish(actions, executed);
     router.push(savedId ? `/notes/${savedId}` : `/studio/${activeDeck.id}`);
   };
 

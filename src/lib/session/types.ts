@@ -14,6 +14,11 @@ export interface Utterance {
   slideTitle: string;
   /** Asset on screen at the time, if any. */
   assetTitle: string | null;
+  /**
+   * "Decklin, make the title bigger" is an instruction to the app, not something
+   * said to the room: kept for the live panel, left out of notes and exports.
+   */
+  addressedToAgent: boolean;
 }
 
 /** A command the stage acted on, interleaved with speech in the timeline. */
@@ -23,6 +28,19 @@ export interface SessionAction {
   utterance: string;
   toolCall: string;
   slideIndex: number;
+}
+
+/**
+ * One continuous stay on a slide. Utterances alone cannot measure this: silence
+ * while a chart is on screen is still time spent on that slide.
+ */
+export interface SlideSpan {
+  slideIndex: number;
+  slideTitle: string;
+  /** ms since session start */
+  from: number;
+  /** ms since session start; null while the slide is still on screen */
+  to: number | null;
 }
 
 export interface SessionRecord {
@@ -35,7 +53,20 @@ export interface SessionRecord {
   source: TranscriptBackend;
   utterances: Utterance[];
   actions: SessionAction[];
+  /** Where the presenter's time actually went, measured not inferred. */
+  slideSpans: SlideSpan[];
   notes: SessionNotes | null;
+  deckFixes: DeckFix[] | null;
+}
+
+/** A change to the deck that the room asked for, ready to run through the slide editor. */
+export interface DeckFix {
+  slideIndex: number;
+  slideTitle: string;
+  /** What was said that calls for the change. */
+  concern: string;
+  /** Phrased for /api/edit-slide: "add a bullet showing bottom-up market sizing". */
+  instruction: string;
 }
 
 export interface SlideNote {
@@ -63,6 +94,14 @@ export interface SessionNotes {
 }
 
 export type TranscriptBackend = "deepgram" | "webspeech";
+
+/**
+ * What was said to the room. Notes, the email, deck fixes and the export all
+ * read through this, so an instruction to Decklin can never leak into one of
+ * them by a consumer forgetting to filter.
+ */
+export const roomSpeech = (session: Pick<SessionRecord, "utterances">): Utterance[] =>
+  session.utterances.filter((u) => !u.addressedToAgent);
 
 export const SESSION_STORAGE_KEY = "podium.sessions.v1";
 
