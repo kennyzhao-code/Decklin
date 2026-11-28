@@ -8,7 +8,7 @@ The vision is in [`project_vision.md`](project_vision.md). The full plan is in
 
 | Area | Owner | Where | Status |
 |---|---|---|---|
-| **Voice + agent** | Sparsh | `voice/` | v0 working (see below) |
+| **Voice + agent** | Sparsh | `voice/` | Working end to end by voice in VoiceOS |
 | **Web app / frontend** | Frontend teammate | not started (suggest `web/`) | Build against plan **section 8** |
 | **Session notes** (proposed) | Andy | `project_vision.md` | Needs a transcript source, see "Findings" |
 | Deck content, metrics sheet, demo video, demo script | Anyone free | | Open |
@@ -35,7 +35,7 @@ replace it.
 ## Try the voice side now
 
 ```bash
-cd voice/stage-manager && bun stage.ts     # then open http://127.0.0.1:4317
+cd voice/stage-manager && bun standalone.ts     # then open http://127.0.0.1:4317
 ```
 
 This runs keyboard-only, without VoiceOS: → ← slides, M metrics, D demo, P play/pause, Esc
@@ -51,9 +51,17 @@ close, Z undo. With VoiceOS installed, the same deck is driven by voice. See
   dictation is one recording (up to 20 min) delivered when you stop. The dictation hook fires
   once, on the final text. So **session notes need our own speech-to-text**
   (Web Speech API or Deepgram in the web app), or timeline-only notes for the MVP.
-- **Installing a custom integration:** the docs say "Settings → Agent Mode → Integrations →
-  Install from folder", but that screen isn't in the current app. The working route is
-  **Apps → Custom → Create** (the Studio), which makes a real app folder we can fill with our code.
+- **Installing a custom integration:** the docs' "Install from folder" screen isn't in the current app.
+  The route that works: **Apps → Custom → Create** any placeholder app and Save it, then
+  `bun voice/stage-manager/deploy.ts` copies our code in. VoiceOS keeps its own copy of the manifest:
+  it only re-reads ours through the **Try again** button, which appears when the app is in an error
+  state. The manifest `summary` must be at most 140 characters, or VoiceOS silently rejects it.
+- **How commands flow (measured):** our transcript hook sees every agent-mode command first and handles
+  common ones itself in about 1–15 ms. It returns no spoken text, so VoiceOS stays silent and shows
+  nothing. Vaguer requests go to VoiceOS's agent, which calls our tools in about 3 s and may speak a
+  reply (turn off "Enable Agent voice" in VoiceOS for a silent demo).
+- **Wake word:** in hands-free mode, VoiceOS only acts if the wake word comes **first** (optionally
+  after "hey" or "okay"), and the command is what follows it.
 
 ## Repo layout
 

@@ -33,8 +33,14 @@
   .video .state { position: absolute; top: 16px; left: 18px; font: 600 13px ui-monospace, monospace; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
   .bar { height: 6px; background: #2c2e34; border-radius: 3px; overflow: hidden; }
   .bar b { display: block; height: 100%; width: 0; background: var(--accent); }
+  /* Default feedback is a small dot that blinks when a command lands (red if it couldn't).
+     Press H for the full "heard → did" pill while rehearsing. */
+  .dot { position: fixed; bottom: 20px; right: 20px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); opacity: 0; transition: opacity .3s; }
+  .dot.show { opacity: .8; }
+  .dot.err { background: var(--bad); }
   .pill { position: fixed; bottom: 3vh; right: 3vw; max-width: 46vw; padding: 10px 16px; border-radius: 999px; background: #22252b; font-size: 15px; opacity: 0; transition: opacity .25s; }
   .pill.show { opacity: 1; }
+  body:not(.debug) .pill, body:not(.debug) .help { display: none; }
   .pill.err { background: #3a1c1a; color: #ffd2cc; }
   .pill q { color: var(--dim); }
   .conn { position: fixed; top: 0; left: 0; right: 0; padding: 8px; text-align: center; font-size: 14px; background: #b3261e; color: #fff; display: none; }
@@ -45,7 +51,7 @@
 </head>
 <body>
 <div class="conn" id="conn">Disconnected from Stage Manager. Reconnecting…</div>
-<div class="help">→ ← slides · M metrics · D demo · P play/pause · Esc close · Z undo</div>
+<div class="help">→ ← slides · M metrics · D demo · P play/pause · Esc close · Z undo · H hide this</div>
 <main class="stage"><section class="slide" id="slide"></section></main>
 <div class="dots" id="dots"></div>
 
@@ -67,10 +73,11 @@
 </section>
 
 <div class="pill" id="pill"></div>
+<div class="dot" id="dot"></div>
 
 <script>
 const $ = (id) => document.getElementById(id);
-let deck = null, state = null, ws = null;
+let deck = null, state = null, ws = null, boot = null;
 const CAPTIONS = ["The presenter walks the stage.", "“Let’s pull up the metrics.”", "The sheet appears. No clicker.", "“Back to the presentation.”", "The deck follows the voice."];
 const DEMO_MS = 15000;
 let demoPos = 0, lastTick = 0;
@@ -101,8 +108,10 @@ function tick(t) {
 let pillTimer;
 function pill(html, err = false) {
   const p = $("pill");
+  const d = $("dot");
   p.innerHTML = html; p.className = "pill show" + (err ? " err" : "");
-  clearTimeout(pillTimer); pillTimer = setTimeout(() => p.classList.remove("show"), 2600);
+  d.className = "dot show" + (err ? " err" : "");
+  clearTimeout(pillTimer); pillTimer = setTimeout(() => { p.classList.remove("show"); d.classList.remove("show"); }, err ? 2600 : 1200);
 }
 
 function describe(cmd) {
@@ -120,6 +129,12 @@ function connect() {
     const m = JSON.parse(e.data);
     if (m.type === "error") return pill(esc(m.error), true);
     if (m.type !== "state") return;
+    // A restarted server starts at slide 1: put it back where the room was looking.
+    if (m.boot) {
+      const restarted = boot && m.boot !== boot;
+      boot = m.boot;
+      if (restarted && state && state.slide !== m.state.slide) return cmd({ type: "GOTO", slide: state.slide + 1 });
+    }
     const prevMedia = state?.media;
     state = m.state;
     if (m.cmd?.type === "MEDIA" && m.cmd.action === "restart") demoPos = 0;
@@ -134,12 +149,13 @@ const cmd = (c) => send({ type: "cmd", cmd: c });
 
 addEventListener("keydown", (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
-  const k = e.key;
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   const map = {
     ArrowRight: { type: "NEXT" }, PageDown: { type: "NEXT" }, ArrowLeft: { type: "PREV" }, PageUp: { type: "PREV" },
     m: { type: "OPEN", asset: "Metrics" }, d: { type: "OPEN", asset: "Demo" }, Escape: { type: "CLOSE" }, z: { type: "UNDO" },
     p: { type: "MEDIA", action: state?.media === "playing" ? "pause" : "play" },
   };
+  if (k === "h") { document.body.classList.toggle("debug"); e.preventDefault(); return; }
   if (/^[1-9]$/.test(k)) cmd({ type: "GOTO", slide: Number(k) });
   else if (map[k]) cmd(map[k]);
   else return;

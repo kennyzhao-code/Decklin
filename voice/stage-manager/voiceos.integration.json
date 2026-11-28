@@ -3,7 +3,7 @@
   "id": "dev.terminalx.stage-manager",
   "version": "0.1.0",
   "name": "Stage Manager",
-  "summary": "Runs your presentation by voice: slides, the metrics sheet and the demo. Listens to agent-mode requests only while the deck page is open, and keeps everything on this Mac.",
+  "summary": "Runs your slides, metrics sheet and demo by voice. Hears agent requests only while the deck is open; nothing leaves this Mac.",
   "publisher": { "id": "pub_terminalx", "name": "TerminalX team" },
   "supportedPlatforms": ["darwin"],
   "runtime": { "kind": "local-mcp", "command": "bun", "args": ["server.ts"] },

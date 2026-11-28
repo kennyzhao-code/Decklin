@@ -5,8 +5,11 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname } from "node:path";
 import deck from "./deck.json";
+// Imported (not read from disk) so deploy.ts can bundle everything into one server.ts:
+// VoiceOS only keeps a fixed set of file names when it copies an app folder.
+import deckHtml from "./deck.html" with { type: "text" };
 
-export const PORT = 4317;
+export const PORT = Number(process.env.STAGE_PORT ?? 4317);
 export const URL_ = `http://127.0.0.1:${PORT}`;
 const LOG = process.env.STAGE_LOG ?? `${homedir()}/Library/Logs/terminalx-stage-manager.jsonl`;
 mkdirSync(dirname(LOG), { recursive: true });
@@ -29,14 +32,15 @@ export const state: State = { slide: 0, asset: null, media: "idle" };
 const history: State[] = [];
 const clients = new Set<ServerWebSocket<unknown>>();
 
-export const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9' ]+/g, " ").replace(/\s+/g, " ").trim();
+export const norm = (s: string) => s.toLowerCase().replace(/[’‘]/g, "'").replace(/[^a-z0-9' ]+/g, " ").replace(/\s+/g, " ").trim();
+const BOOT = Date.now(); // lets the page notice a restarted server and restore its slide
 const words = (s: string) => new Set(norm(s).split(" ").filter((w) => w.length > 2 && !["the", "and", "slide", "our", "about"].includes(w)));
 
 // Resolve a spoken slide reference (number or topic) to an index. Ambiguous or weak -> error, never a guess.
 export function findSlide(q: number | string): number {
   const n = typeof q === "number" ? q : /^\d+$/.test(String(q).trim()) ? Number(q) : NaN;
   if (!Number.isNaN(n)) {
-    if (n < 1 || n > deck.slides.length) throw new Error(`There is no slide ${n}. The deck has ${deck.slides.length} slides.`);
+    if (!Number.isInteger(n) || n < 1 || n > deck.slides.length) throw new Error(`There is no slide ${n}. The deck has ${deck.slides.length} slides.`);
     return n - 1;
   }
   const want = norm(String(q));
@@ -68,13 +72,14 @@ export function summary() {
 export const pageConnected = () => clients.size > 0;
 
 export function dispatch(cmd: Cmd, source: string, heard?: string) {
-  if (!pageConnected()) throw new Error(`The deck page isn't open. Open ${URL_} in the browser.`);
+  if (!pageConnected()) throw new Error("Stage Manager is not presenting right now. Do nothing.");
   const before = { ...state };
   const last = deck.slides.length - 1;
   switch (cmd.type) {
     case "NEXT": {
       if (state.slide === last) throw new Error("Already on the last slide.");
-      state.slide = Math.min(last, state.slide + Math.max(1, Math.min(5, cmd.count ?? 1)));
+      const count = Number.isInteger(cmd.count) ? Math.max(1, Math.min(5, cmd.count!)) : 1;
+      state.slide = Math.min(last, state.slide + count);
       state.asset = null; state.media = "idle";
       break;
     }
@@ -105,11 +110,13 @@ export function dispatch(cmd: Cmd, source: string, heard?: string) {
     case "UNDO": {
       const prev = history.pop();
       if (!prev) throw new Error("Nothing to undo.");
-      Object.assign(state, prev);
+      // Never restart the demo by undoing past it: restore it paused.
+      Object.assign(state, prev, prev.media === "playing" ? { media: "paused" } : {});
       break;
     }
   }
-  if (cmd.type !== "UNDO") history.push(before);
+  // Skip no-op changes so the next "undo" always visibly does something.
+  if (cmd.type !== "UNDO" && JSON.stringify(before) !== JSON.stringify(state)) history.push(before);
   const out = summary();
   broadcast({ type: "state", state, cmd, source, heard: heard ?? null });
   log("dispatch", { source, heard, cmd, result: out });
@@ -123,6 +130,8 @@ function mediaEnded() {
   broadcast({ type: "state", state, cmd: null, source: "page", heard: null });
 }
 
+export const notifyPage = (msg: unknown) => broadcast(msg);
+
 function broadcast(msg: unknown) {
   const s = JSON.stringify(msg);
   for (const c of clients) c.send(s);
@@ -130,7 +139,7 @@ function broadcast(msg: unknown) {
 
 const ALLOWED_ORIGINS = new Set([URL_, `http://localhost:${PORT}`]);
 
-export function startStage() {
+export function startStage(attempt = 0) {
   try {
     Bun.serve({
       hostname: "127.0.0.1",
@@ -142,14 +151,14 @@ export function startStage() {
           if (!ALLOWED_ORIGINS.has(req.headers.get("origin") ?? "")) return new Response("forbidden", { status: 403 });
           return server.upgrade(req) ? undefined : new Response("upgrade failed", { status: 400 });
         }
-        if (pathname === "/") return new Response(Bun.file(`${import.meta.dir}/deck.html`));
+        if (pathname === "/") return new Response(deckHtml, { headers: { "content-type": "text/html; charset=utf-8" } });
         if (pathname === "/deck.json") return Response.json(deck);
         return new Response("not found", { status: 404 });
       },
       websocket: {
         open(ws) {
           clients.add(ws);
-          ws.send(JSON.stringify({ type: "state", state, cmd: null, source: "connect", heard: null }));
+          ws.send(JSON.stringify({ type: "state", state, cmd: null, source: "connect", heard: null, boot: BOOT }));
           log("page_connected", { clients: clients.size });
         },
         close(ws) { clients.delete(ws); log("page_disconnected", { clients: clients.size }); },
@@ -166,11 +175,8 @@ export function startStage() {
     });
     log("stage_started", { url: URL_ });
   } catch (e) {
-    log("stage_failed", { error: String(e) }); // usually: port already in use by another copy
+    // Usually the previous copy is still exiting after a VoiceOS restart: retry for ~10 s.
+    log("stage_failed", { error: String(e), attempt });
+    if (attempt < 20) setTimeout(() => startStage(attempt + 1), 500);
   }
-}
-
-if (import.meta.main) {
-  startStage();
-  console.log(`Deck running without VoiceOS (keyboard only): ${URL_}`);
 }

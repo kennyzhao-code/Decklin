@@ -2,37 +2,61 @@
 // VoiceOS spawns this; it also starts the deck page at http://127.0.0.1:4317.
 // stdout is the protocol channel: never print anything else to it.
 import deck from "./deck.json";
-import { type Cmd, URL_, dispatch, log, norm, pageConnected, startStage, state, summary } from "./stage";
+import { type Cmd, dispatch, log, norm, notifyPage, pageConnected, startStage, state, summary } from "./stage";
 
 const manifest = await Bun.file(`${import.meta.dir}/voiceos.integration.json`).json();
 
 // Global rules for the VoiceOS agent (MCP server instructions).
-const INSTRUCTIONS = `Stage Manager controls a live presentation in front of an audience. The speaker is presenting, not chatting with you. When a request maps to a presentation action, call the tool at once. Never ask a follow-up question and never ask for confirmation. If you cannot tell what is meant, call get_state once; if it is still unclear, do nothing. Keep any reply under five words. Ignore speech addressed to the audience that is not about what is on screen.`;
+const INSTRUCTIONS = `These rules apply only to turns that include a "[Stage Manager: live presentation in progress]" note; otherwise ignore Stage Manager. In those turns the speaker is presenting to a room, not chatting with you. When a request maps to a presentation action, call the tool at once. Never ask a follow-up question and never ask for confirmation. If you cannot tell what is meant, call get_state once; if it is still unclear, do nothing. After a Stage Manager tool succeeds, reply with nothing at all: the change on screen is the answer. Ignore speech addressed to the audience that is not about what is on screen.`;
 
 // ---- Transcript hook: fixed commands are handled here, with no model in the loop. ----
 const NUM: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
-const LEAD = /^(hey |ok |okay )?(voice ?os|voices|stage manager)\b,? ?|^(okay|ok|alright|all right|so|and|now|let's|lets|let us|please|can we|could you|go ahead and) /;
+const LEAD = /^(hey |ok |okay )?(voice ?os|voices|stage manager)\b,? ?|^(okay|ok|alright|all right|so|and|now|let's|lets|let us|please|can we|can you|could you|go ahead and) /;
+
+// Mishearings seen in real sessions (fill from the log, not guesses).
+const MISHEARS: Array<[RegExp, string]> = [
+  [/\b(pullup|poll up|pole up|pull-up)\b/g, "pull up"],
+];
 
 export function clean(t: string) {
   let s = norm(t);
+  for (const [re, fix] of MISHEARS) s = s.replace(re, fix);
   for (let prev = ""; prev !== s; ) { prev = s; s = s.replace(LEAD, "").trim(); }
-  return s.replace(/ (please|now|thanks|thank you)$/, "").trim();
+  return s.replace(/( (please|now|thanks|thank you))+$/, "").trim();
 }
 
 // Whole-utterance patterns only, so "we won't go to the next slide yet" never fires.
 const PATTERNS: Array<[RegExp, (m: RegExpMatchArray) => Cmd]> = [
-  [/^(back to (the )?(presentation|slides|deck)|close (it|that|this|the (sheet|demo|video|metrics|spreadsheet)))$/, () => ({ type: "CLOSE" })],
-  [/^((go to |move on to |on to )?(the )?next( slide| one)?|move on|moving on|keep going|continue)$/, () => ({ type: "NEXT" })],
-  [/^((go to )?(the )?previous( slide)?|go back( a slide| one( slide)?)?|back one( slide)?)$/, () => ({ type: "PREV" })],
+  [/^((go |come |head )?back to (the )?(presentation|slides?|slide deck|deck|slideshow)|close (it|that|this|the (sheet|demo|video|metrics|spreadsheet))|that's (it|all)( here| for (this|that|the \w+))?)$/, () => ({ type: "CLOSE" })],
+  [/^((go to |move on to |moving on to |on to )?(the )?next( slide| one)?|move on|moving on|keep going|continue)$/, () => ({ type: "NEXT" })],
+  // A bare "go back" while the sheet or demo is up means back to the slides.
+  [/^go back$/, () => (state.asset ? { type: "CLOSE" } : { type: "PREV" })],
+  [/^((go to )?(the )?previous( slide)?|go back (a slide|one( slide)?)|back one( slide)?)$/, () => ({ type: "PREV" })],
   [/^(go |jump |skip )?(to )?slide (number )?(\d+|one|two|three|four|five|six|seven|eight|nine|ten)$/, (m) => ({ type: "GOTO", slide: NUM[m[4]] ?? Number(m[4]) })],
-  [/^(play|start|roll|run)( the)? (demo|video)$/, () => ({ type: "MEDIA", action: "play" })],
+  [/^((play|start|roll|run)( the)? (demo video|demo|video)|play( it)?|resume)$/, () => ({ type: "MEDIA", action: "play" })],
   [/^(pause|stop)( it| that| the (demo|video))?$/, () => ({ type: "MEDIA", action: "pause" })],
   [/^undo( that)?$/, () => ({ type: "UNDO" })],
 ];
-export const matchFixed = (s: string) => {
+// Named targets, resolved locally against deck.json so the common demo lines skip the agent:
+// "pull up the metrics", "I'll now go over our numbers", "jump to pricing". Exact names/aliases only.
+const strip = (s: string) => s.replace(/^(the|our|my|a) /, "").replace(/ (slide|section|page|sheet|spreadsheet|one)$/, "").trim();
+const assetNamed = (s: string) => deck.assets.find((a) => [a.name, ...a.aliases].some((n) => strip(norm(n)) === strip(s)));
+const slideNamed = (s: string) => deck.slides.findIndex((x) => [x.title, ...x.keywords].some((n) => strip(norm(n)) === strip(s)));
+const OPEN_RE = /^(?:pull up|open(?: up)?|show(?: me| you)?|bring up|(?:take a )?look at|go over|switch to|over to|i'll (?:now )?go over|i'm going to (?:go over|show you)|let me show you)\s+(.+)$/;
+const GOTO_RE = /^(?:go|jump|skip|move|head|switch|flip)(?: back| ahead| forward| over)?(?: to)? (.+)$/;
+
+export const matchFixed = (s: string): Cmd | null => {
   for (const [re, make] of PATTERNS) { const m = s.match(re); if (m) return make(m); }
-  return null;
+  const target = s.match(OPEN_RE)?.[1] ?? s.match(GOTO_RE)?.[1];
+  if (!target) return null;
+  const asset = assetNamed(target);
+  if (asset) return { type: "OPEN", asset: asset.name };
+  const i = slideNamed(target);
+  return i >= 0 ? { type: "GOTO", slide: i + 1 } : null;
 };
+
+// Speech with none of these words isn't a command ("love the metrics"): drop it silently while presenting.
+const COMMAND_WORD = /\b(next|previous|back|open|show|pull|bring|close|play|pause|stop|resume|start|jump|skip|go|move|undo|switch|return|look|slide)\b/;
 
 function context() {
   const sm = summary();
@@ -49,20 +73,29 @@ function transcriptHook(p: { transcript?: string }) {
   const heard = String(p.transcript ?? "");
   if (!pageConnected()) return {}; // not presenting: stay out of the way
   const said = clean(heard);
-  const cmd = matchFixed(said);
+  // Try the whole utterance, then each clause from the last one back: in "Hey everyone, I'll now go
+  // over our metrics" the command is the last clause. Each clause must still match a pattern whole.
+  const clauses = heard.split(/[,.;!?]+/).map(clean).filter(Boolean).reverse();
+  let cmd: Cmd | null = null;
+  for (const c of [said, ...clauses]) if ((cmd = matchFixed(c))) break;
   // While the demo plays, its own audio can reach the mic: only pause, close and undo get through.
   if (state.media === "playing" && !(cmd && (cmd.type === "CLOSE" || cmd.type === "UNDO" || (cmd.type === "MEDIA" && cmd.action === "pause")))) {
     log("hook_blocked_media", { heard });
     return { decision: "block", reason: "demo playing" };
   }
+  // Handled with no responseText and no view = VoiceOS says nothing and shows nothing (suppressResponse).
+  // The screen change is the answer; a failure flashes on the deck instead of being spoken.
   if (cmd) {
     try {
-      const r = dispatch(cmd, "hook", heard);
-      const said = { CLOSE: "Back to slides.", UNDO: "Undone.", MEDIA: r.media === "playing" ? "Playing." : "Paused.", OPEN: `${r.asset}.` }[cmd.type as string];
-      return { decision: "handled", responseText: said ?? `Slide ${r.slide}.` };
+      dispatch(cmd, "hook", heard);
     } catch (e) {
-      return { decision: "handled", responseText: (e as Error).message };
+      notifyPage({ type: "error", error: (e as Error).message, heard });
     }
+    return { decision: "handled" };
+  }
+  if (!COMMAND_WORD.test(said)) {
+    log("hook_ignored", { heard });
+    return { decision: "block", reason: "not a command" };
   }
   return { additionalContext: context() };
 }
@@ -85,7 +118,7 @@ function callTool(name: string, a: Record<string, any>): unknown {
       return dispatch({ type: "MEDIA", action }, "agent");
     }
     case "undo_last": return dispatch({ type: "UNDO" }, "agent");
-    case "get_state": return { ...summary(), pageOpen: pageConnected(), url: URL_, slides: deck.slides.map((s) => s.title), assets: deck.assets.map((s) => s.name) };
+    case "get_state": return { ...summary(), pageOpen: pageConnected(), slides: deck.slides.map((s) => s.title), assets: deck.assets.map((s) => s.name) };
   }
   throw new Error(`Unknown tool ${name}`);
 }
@@ -104,7 +137,8 @@ function onToolCall(name: string, args: Record<string, any>) {
     try { p = JSON.parse(String(args.payload_json ?? "{}")); } catch {}
     const t0 = performance.now();
     const out = name === "voiceos_hook_transcript" ? transcriptHook(p) : {};
-    log(name, { payload: p, out, ms: +(performance.now() - t0).toFixed(1) });
+    // Only log turns while presenting: VoiceOS sends every agent turn, for any app.
+    if (pageConnected()) log(name, { payload: p, out, ms: +(performance.now() - t0).toFixed(1) });
     return text(out);
   }
   log("tool_call", { name, args });
@@ -155,4 +189,8 @@ if (import.meta.main) {
       try { handle(JSON.parse(line)); } catch (e) { log("bad_message", { line: line.slice(0, 300), error: String(e) }); }
     }
   }
+  // VoiceOS closed the connection (Reload, disable, quit). Exit so the deck server
+  // releases port 4317 for the next launch instead of lingering.
+  log("stdin_closed");
+  process.exit(0);
 }
