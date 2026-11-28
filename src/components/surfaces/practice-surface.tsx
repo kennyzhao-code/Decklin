@@ -1,10 +1,8 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
-  Box,
   ChevronLeft,
   ChevronRight,
   Code2,
@@ -26,13 +24,6 @@ import { useLiveEdits } from "@/lib/live-edit/use-live-edits";
 import { looksLikeNavigation } from "@/lib/live-edit/voice";
 import { usePodium } from "@/context/podium-context";
 
-const SpatialStageRig = dynamic(
-  () =>
-    import("@/components/three/spatial-stage-rig").then(
-      (m) => m.SpatialStageRig
-    ),
-  { ssr: false }
-);
 
 function formatClock(sec: number): string {
   const m = Math.floor(sec / 60);
@@ -69,7 +60,7 @@ export function PracticeSurface({ deckId }: PracticeSurfaceProps) {
   } = usePodium();
 
   const [darkStage, setDarkStage] = useState(false);
-  const [viewMode, setViewMode] = useState<"slide" | "grid" | "3d">("slide");
+  const [viewMode, setViewMode] = useState<"slide" | "grid">("slide");
   const [showNotes, setShowNotes] = useState(true);
   const [showMcpConsole, setShowMcpConsole] = useState(false);
   const [elapsed, setElapsed] = useState(0);
@@ -210,19 +201,6 @@ export function PracticeSurface({ deckId }: PracticeSurfaceProps) {
 
           <button
             type="button"
-            onClick={() => setViewMode((m) => (m === "3d" ? "slide" : "3d"))}
-            className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 font-sans text-xs font-medium ${
-              viewMode === "3d"
-                ? "border-cobalt bg-cobalt text-white"
-                : `${border} hover:border-cobalt`
-            }`}
-          >
-            <Box className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">3D View</span>
-          </button>
-
-          <button
-            type="button"
             onClick={() => setShowNotes((v) => !v)}
             className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 font-sans text-xs font-medium ${
               showNotes
@@ -296,22 +274,6 @@ export function PracticeSurface({ deckId }: PracticeSurfaceProps) {
                   </button>
                 );
               })}
-            </div>
-          ) : viewMode === "3d" ? (
-            <div
-              className={`flex-1 min-h-[480px] overflow-hidden rounded-lg border ${border}`}
-            >
-              <SpatialStageRig
-                slides={activeDeck.slides}
-                assets={activeDeck.assets}
-                activeSlideIndex={currentSlideIndex}
-                activeAssetId={activeAssetId}
-                darkStage={darkStage}
-                onSelectSlide={(idx) => {
-                  goToSlide(idx);
-                  setViewMode("slide");
-                }}
-              />
             </div>
           ) : activeAsset ? (
             <div className="flex-1">
