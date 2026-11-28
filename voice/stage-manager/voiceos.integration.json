@@ -32,8 +32,8 @@
     {
       "name": "open_asset",
       "title": "Open asset",
-      "description": "Show a presentation asset on screen over the slides: Metrics (spreadsheet; also called numbers, KPIs, the sheet, stats) or Demo (product demo video). Use when the presenter says pull up, open, show, bring up, or let's look at one of them, or announces they will go over it now, e.g. I'll now go over our numbers. Not for slides (use go_to_slide).",
-      "inputSchema": { "type": "object", "required": ["asset"], "properties": { "asset": { "type": "string", "enum": ["Metrics", "Demo"], "description": "Which asset to show." } }, "additionalProperties": false }
+      "description": "Show a presentation asset (spreadsheet, demo, video or web page) on screen over the slides. The assets are listed by name in the live presentation note. Use when the presenter says pull up, open, show, bring up, or let's look at one of them, or announces they will go over it now, e.g. I'll now go over our numbers. Not for slides (use go_to_slide).",
+      "inputSchema": { "type": "object", "required": ["asset"], "properties": { "asset": { "type": "string", "maxLength": 60, "description": "The asset's name or alias as listed in the presentation note, e.g. Metrics." } }, "additionalProperties": false }
     },
     {
       "name": "close_asset",

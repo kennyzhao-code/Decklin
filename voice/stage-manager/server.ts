@@ -1,8 +1,7 @@
 // Stage Manager: VoiceOS integration (MCP over stdio, no dependencies).
 // VoiceOS spawns this; it also starts the deck page at http://127.0.0.1:4317.
 // stdout is the protocol channel: never print anything else to it.
-import deck from "./deck.json";
-import { type Cmd, dispatch, log, norm, notifyPage, pageConnected, startStage, state, summary } from "./stage";
+import { type Cmd, deck, dispatch, log, norm, notifyPage, pageConnected, startStage, state, summary } from "./stage";
 
 const manifest = await Bun.file(`${import.meta.dir}/voiceos.integration.json`).json();
 

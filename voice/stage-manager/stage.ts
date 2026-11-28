@@ -4,7 +4,7 @@ import type { ServerWebSocket } from "bun";
 import { appendFileSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname } from "node:path";
-import deck from "./deck.json";
+import defaultDeck from "./deck.json";
 // Imported (not read from disk) so deploy.ts can bundle everything into one server.ts:
 // VoiceOS only keeps a fixed set of file names when it copies an app folder.
 import deckHtml from "./deck.html" with { type: "text" };
@@ -28,8 +28,46 @@ export type Cmd =
 
 type Media = "idle" | "playing" | "paused";
 type State = { slide: number; asset: string | null; media: Media };
+type Deck = {
+  slides: Array<{ title: string; keywords: string[]; subtitle?: string; bullets?: string[] }>;
+  assets: Array<{ id: string; name: string; kind: string; aliases: string[] }>;
+};
+// The deck in use: deck.json until the web app sends its own in a `hello` (see setDeck).
+export const deck: Deck = { slides: [...defaultDeck.slides], assets: [...defaultDeck.assets] };
 export const state: State = { slide: 0, asset: null, media: "idle" };
 const history: State[] = [];
+
+// Deck text from the page reaches the agent (hook context, tool results), so cap and flatten it.
+const clip = (v: unknown, n: number) => String(v ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
+const list = (v: unknown, max: number, n: number) => (Array.isArray(v) ? v : []).slice(0, max).map((x) => clip(x, n)).filter(Boolean);
+
+export function setDeck(input: any) {
+  const slides = (Array.isArray(input?.slides) ? input.slides : []).slice(0, 60)
+    .map((s: any) => ({ title: clip(s?.title, 80) || "Untitled", keywords: list(s?.keywords, 10, 40) }));
+  const assets = (Array.isArray(input?.assets) ? input.assets : []).slice(0, 30)
+    .map((a: any) => ({ id: clip(a?.id, 64), name: clip(a?.name, 60), kind: clip(a?.kind, 20), aliases: list(a?.aliases, 10, 40) }))
+    .filter((a: { id: string; name: string }) => /^[\w-]+$/.test(a.id) && a.name);
+  if (!slides.length) throw new Error("The deck has no slides.");
+  deck.slides = slides;
+  deck.assets = assets;
+  state.slide = Math.min(state.slide, slides.length - 1);
+  if (state.asset && !assets.some((a: { id: string }) => a.id === state.asset)) { state.asset = null; state.media = "idle"; }
+  history.length = 0;
+  log("deck_loaded", { slides: slides.length, assets: assets.length });
+}
+
+// The page moved on its own (keyboard, mouse, its own undo): adopt its state so voice commands
+// start from what the room actually sees. Invalid fields keep the current value.
+function syncFromPage(s: any) {
+  const slide = Number.isInteger(s?.slide) && s.slide >= 0 && s.slide < deck.slides.length ? s.slide : state.slide;
+  const asset = s?.asset === null ? null : deck.assets.some((a) => a.id === s?.asset) ? s.asset : state.asset;
+  const media: Media = ["idle", "playing", "paused"].includes(s?.media) ? s.media : state.media;
+  const next = { slide, asset, media };
+  if (JSON.stringify(next) === JSON.stringify(state)) return;
+  history.push({ ...state });
+  Object.assign(state, next);
+  log("page_sync", next);
+}
 const clients = new Set<ServerWebSocket<unknown>>();
 
 export const norm = (s: string) => s.toLowerCase().replace(/[’‘]/g, "'").replace(/[^a-z0-9' ]+/g, " ").replace(/\s+/g, " ").trim();
@@ -101,8 +139,12 @@ export function dispatch(cmd: Cmd, source: string, heard?: string) {
       break;
     }
     case "MEDIA": {
-      const demo = deck.assets.find((a) => a.kind === "video")!;
-      if (cmd.action !== "pause") state.asset = demo.id;
+      const demo = deck.assets.find((a) => a.id === state.asset && (a.kind === "video" || a.kind === "demo"))
+        ?? deck.assets.find((a) => a.kind === "video" || a.kind === "demo");
+      if (cmd.action !== "pause") {
+        if (!demo) throw new Error("This deck has no demo or video.");
+        state.asset = demo.id;
+      }
       else if (state.media !== "playing") throw new Error("Nothing is playing.");
       state.media = cmd.action === "pause" ? "paused" : "playing";
       break;
@@ -137,7 +179,11 @@ function broadcast(msg: unknown) {
   for (const c of clients) c.send(s);
 }
 
-const ALLOWED_ORIGINS = new Set([URL_, `http://localhost:${PORT}`]);
+// Our stand-in page, the Podium web app in dev (localhost:3000), plus any in STAGE_ORIGINS.
+const ALLOWED_ORIGINS = new Set([
+  URL_, `http://localhost:${PORT}`, "http://localhost:3000", "http://127.0.0.1:3000",
+  ...(process.env.STAGE_ORIGINS?.split(",").map((o) => o.trim()).filter(Boolean) ?? []),
+]);
 
 export function startStage(attempt = 0) {
   try {
@@ -166,6 +212,8 @@ export function startStage(attempt = 0) {
           try {
             const msg = JSON.parse(String(raw));
             if (msg.type === "media_ended") return mediaEnded();
+            if (msg.type === "hello") return setDeck(msg.deck);
+            if (msg.type === "sync") return syncFromPage(msg.state);
             if (msg.type === "cmd") dispatch(msg.cmd as Cmd, "keyboard");
           } catch (e) {
             ws.send(JSON.stringify({ type: "error", error: (e as Error).message }));

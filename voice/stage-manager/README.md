@@ -30,6 +30,20 @@ After editing any file: `bun deploy.ts`, toggle the app off and on in VoiceOS, t
 Without VoiceOS (keyboard only, e.g. for frontend work): `bun standalone.ts`. Don't run it while
 the VoiceOS integration is on, since both want port 4317.
 
+## Web app bridge (Podium)
+
+Podium's Present mode mounts `src/components/stage/voice-bridge.tsx`, which connects to
+`ws://127.0.0.1:4317/ws` (allowed origins: this server's own page, `localhost:3000`, plus any in
+`STAGE_ORIGINS`). Messages:
+
+| From | Message | Meaning |
+|---|---|---|
+| page | `hello {deck: {slides: [{title, keywords}], assets: [{id, name, kind, aliases}]}}` | Use this deck for voice (replaces `deck.json`). Text is capped and flattened, because it reaches the agent. |
+| page | `sync {state: {slide, asset, media}}` | The page moved on its own (keys, clicks): adopt it. |
+| server | `state {state, cmd, source, heard}` | A voice command changed the state: apply it. `slide` is 0-based; `asset` is the page's asset id. |
+
+Run both: VoiceOS runs this server; `npm run dev` at the repo root, then open a deck in Present mode.
+
 ## Things to say
 
 | Say | Path | What happens |
