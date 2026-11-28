@@ -246,6 +246,9 @@ function transcriptHook(p: { transcript?: string }) {
 // Spellings Chrome produces for the name, kept in step with src/lib/voice/addressed.ts (Parth saw
 // "Deckling", "Deckland", "Deck land" live).
 const WAKE = /\b(?:decklin|decklyn|declan|decklan|deckland|deck land|deckling|deck lynn|deck lin)\b(?!['’]s\b)/i;
+// What Chrome writes instead of the name when it doesn't catch it (live: "deck the next slide";
+// Parth saw "they can close that"). Only the whole rest being an exact command counts.
+const WAKE_MISHEARD = /^(?:deck the|deck|dec|they can|the can|that can|definitely|heckling|technically) (.+)$/;
 // Applied to the cleaned clause (lead-ins like "let's", "can you" already removed): the first word
 // must be the command word, so "Decklin lets you open any spreadsheet" doesn't flash.
 const STARTS_LIKE_COMMAND = /^(bold|italici[sz]e|italic|underline|highlight|next|previous|back|open|show|pull|bring|close|play|pause|stop|resume|start|jump|skip|go|move|undo|switch|return|look|slide)\b/;
@@ -265,7 +268,7 @@ const EDIT_RE = new RegExp(
   "^(?:(?:chang(?:e|ed|es)|ma(?:ke|kes|de)|renam(?:e|ed|es)|replac(?:e|ed|es)|add(?:ed|s)?|remov(?:e|ed|es)|delet(?:e|ed|es)|updat(?:e|ed|es)|sets?|rewrit(?:e|es|ten)|edit(?:ed|s)?|puts?|insert(?:ed|s)?|swap(?:ped|s)?|drop(?:ped|s)?|fix(?:ed|es)?|shorten(?:ed|s)?|retitled?|reword(?:ed|s)?" +
   "|bold(?:ed)?|unbold|italici[sz]ed?|underlined?|highlight(?:ed)?|cent(?:er|re)d?|align(?:ed)?|colou?r(?:ed)?|increased?|decreased?|enlarged?|shrink|resized?|capitali[sz]ed?)\\b(?= (?:it|that|this)\\b|.*\\b(?:" + EDIT_NOUN + ")\\b)" +
   // Verbs that also navigate or come up in talk: the thing edited must come straight after.
-  "|(?:moved?|turn(?:ed)?|give|clear(?:ed)?|erased?) (?:the |this |that |my |our )?(?:headline|heading|title|subtitle|bullets?|points?|stats?|text|background|font|box|shape|notes|image|logo)\\b)");
+  "|(?:moved?|turn(?:ed)?|switch(?:ed)?|give|clear(?:ed)?|erased?) (?:the |this |that |my |our )?(?:headline|heading|title|subtitle|bullets?|points?|stats?|text|background|font|box|shape|notes|image|logo)\\b)");
 // "Decklin, redo": re-applies the last voice edit undone on this slide (Andy's live-edit redo).
 const REDO_RE = /^(redo|re do)( that| it| the)?( last)?( edit| change)?$/;
 let lastRedo = 0; // both lanes can hear one "redo": act once
@@ -333,6 +336,13 @@ function ambient(heard: string) {
     }
     // Not addressed to us. Log only phrases that would have been a command with the wake word, so
     // a misheard "Decklin" ("Deckland, go back") shows up for tuning; ordinary talk is never logged.
+    const misheard = clean(heard).match(WAKE_MISHEARD);
+    const exact = misheard ? matchFixed(misheard[1]) : null;
+    if (exact && state.media !== "playing" && !isDuplicate(exact, misheard![1], "ambient")) {
+      log("wake_misheard", { heard });
+      remember(exact, misheard![1], "ambient");
+      return run(exact, "wake", misheard![1]);
+    }
     if (resolve(heard)) log("wake_missing", { heard });
     return;
   }

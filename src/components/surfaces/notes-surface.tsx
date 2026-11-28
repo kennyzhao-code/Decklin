@@ -302,6 +302,33 @@ export function NotesSurface({ sessionId }: NotesSurfaceProps) {
             : "Notes could not be generated. You can download the transcript."}
         </p>
       )}
+
+      {/* The transcript on the page itself, grouped by the slide on screen. What was said to the
+          room only: instructions to Decklin ("Decklin, next slide") are left out, as in the notes. */}
+      {spoken.length > 0 && (
+        <div className="mt-10">
+          <Section title={`Transcript (${spoken.length} ${spoken.length === 1 ? "line" : "lines"})`}>
+            {groupBySlide(spoken).map((g) => (
+              <div key={g.key} className="mb-4">
+                <p className="font-mono text-[11px] uppercase tracking-wider text-ink-subtle">
+                  {String(g.slideIndex + 1).padStart(2, "0")} · {g.slideTitle}
+                </p>
+                <ul className="mt-1 space-y-1 text-sm leading-relaxed text-ink">
+                  {g.lines.map((u) => (
+                    <li key={u.id} className="flex gap-3">
+                      <span className="shrink-0 pt-0.5 font-mono text-[11px] tabular-nums text-ink-subtle">{stamp(u.at)}</span>
+                      <span>
+                        {u.role !== "unknown" && <span className="mr-1 font-semibold">{who(u)}:</span>}
+                        {u.text}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </Section>
+        </div>
+      )}
       </article>
     </main>
   );
@@ -312,6 +339,17 @@ function stamp(ms: number) {
   const mins = String(Math.floor(ms / 60000)).padStart(2, "0");
   const secs = String(Math.floor((ms % 60000) / 1000)).padStart(2, "0");
   return `${mins}:${secs}`;
+}
+
+/** Consecutive lines said on the same slide, in order (a slide revisited later gets a new group). */
+function groupBySlide(utterances: Utterance[]) {
+  const groups: { key: string; slideIndex: number; slideTitle: string; lines: Utterance[] }[] = [];
+  for (const u of utterances) {
+    const last = groups[groups.length - 1];
+    if (last && last.slideIndex === u.slideIndex) last.lines.push(u);
+    else groups.push({ key: u.id, slideIndex: u.slideIndex, slideTitle: u.slideTitle, lines: [u] });
+  }
+  return groups;
 }
 
 const who = (u: Utterance) => (u.role === "presenter" ? "You" : u.role === "room" ? "Room" : "Speaker");
