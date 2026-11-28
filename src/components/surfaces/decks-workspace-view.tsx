@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import {
   Copy,
   Mic,
-  Plus,
   Search,
   SlidersHorizontal,
   Trash2,
@@ -14,15 +13,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { NewDeckDialog } from "@/components/deck-creation/new-deck-dialog";
 import {
   Table,
   TableBody,
@@ -56,7 +47,6 @@ export function DecksWorkspaceView() {
     decks,
     activeDeck,
     setActiveDeckId,
-    createDeck,
     importDeck,
     deleteDeck,
     duplicateDeck,
@@ -66,9 +56,6 @@ export function DecksWorkspaceView() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [isDragActive, setIsDragActive] = useState(false);
-  const [newDeckOpen, setNewDeckOpen] = useState(false);
-  const [newTitle, setNewTitle] = useState("");
-  const [newOccasion, setNewOccasion] = useState("");
   const [previewSlideIdx, setPreviewSlideIdx] = useState(0);
 
   const filteredDecks = decks.filter(
@@ -76,18 +63,6 @@ export function DecksWorkspaceView() {
       d.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
       d.occasion.toLowerCase().includes(searchQuery.toLowerCase())
   );
-
-  const handleCreateBlank = (e: React.FormEvent) => {
-    e.preventDefault();
-    const created = createDeck(
-      newTitle.trim() || "Untitled Presentation",
-      newOccasion.trim() || "Live Session"
-    );
-    setNewDeckOpen(false);
-    setNewTitle("");
-    setNewOccasion("");
-    router.push(`/studio/${created.id}`);
-  };
 
   const openStudio = (deckId: string, title: string) => {
     setActiveDeckId(deckId);
@@ -123,51 +98,7 @@ export function DecksWorkspaceView() {
             />
           </div>
 
-          <Dialog open={newDeckOpen} onOpenChange={setNewDeckOpen}>
-            <DialogTrigger asChild>
-              <Button variant="default">
-                <Plus className="h-4 w-4" />
-                New Presentation
-              </Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Create Blank Presentation</DialogTitle>
-                <DialogDescription>
-                  Initializes a clean deck in Deck Studio where you can author
-                  slides, HTML artifacts, and bind external browser tabs.
-                </DialogDescription>
-              </DialogHeader>
-              <form onSubmit={handleCreateBlank} className="space-y-4">
-                <div className="space-y-1 text-left">
-                  <label className="font-mono text-xs uppercase">
-                    Presentation Title
-                  </label>
-                  <Input
-                    autoFocus
-                    value={newTitle}
-                    onChange={(e) => setNewTitle(e.target.value)}
-                    placeholder="Series A Pitch / CS229 Final Project"
-                  />
-                </div>
-                <div className="space-y-1 text-left">
-                  <label className="font-mono text-xs uppercase">
-                    Context / Room Type
-                  </label>
-                  <Input
-                    value={newOccasion}
-                    onChange={(e) => setNewOccasion(e.target.value)}
-                    placeholder="In-Person Pitch · 15 Min"
-                  />
-                </div>
-                <DialogFooter>
-                  <Button type="submit" variant="default">
-                    Create & Open Studio
-                  </Button>
-                </DialogFooter>
-              </form>
-            </DialogContent>
-          </Dialog>
+          <NewDeckDialog />
         </div>
       </div>
 
