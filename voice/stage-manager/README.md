@@ -75,16 +75,21 @@ It holds real transcripts, so it stays on this Mac (`*.jsonl` is git-ignored).
 ## Editing slides by voice
 
 "Decklin, change the headline to Retention up 40%", "Decklin, add a bullet: launched in three
-cities", "Decklin, make that stat 2.3 million", "Decklin, remove the second bullet", "Decklin, undo".
+cities", "Decklin, make the title bold", "Decklin, make that number red", "Decklin, center the
+headline", "Decklin, increase the font size", "Decklin, undo", "Decklin, redo". Works in Present and
+Practice (Practice also shows the edit feed and a typed box).
 
-- Needs `TERMINALX26_API_KEY` in `.env` at the repo root (same key as the deck generator); restart
-  `npm run dev` after adding it. The key stays on the Next.js server (`/api/voice-edit`).
-- The voice server only forwards requests that start with an edit verb **and** say what to edit
-  (headline, title, subtitle, bullet, stat, slide, …, or "it/that/this"), so pitch sentences like
-  "Decklin, make no mistake…" don't trigger edits. The page asks Claude (Opus 5.5, low effort) for the
-  changed fields of the current slide and applies them with Decklin's `updateSlide`; about 1.5-2 s.
+- One engine for spoken and typed edits: Andy's live edit (`src/lib/live-edit/`, `/api/edit-slide`).
+  Needs `TERMINALX26_API_KEY` in `.env` at the repo root; restart `npm run dev` after adding it. The
+  key stays on the Next.js server.
+- The voice server decides what is an edit: it must start with an edit verb **and** say what it
+  edits (headline, title, bullet, stat, text, font, colour, background, box, …, or "it/that/this"),
+  so pitch sentences like "Decklin, make no mistake…" don't trigger edits. Not while a demo plays or
+  another app is in front; one edit even if Chrome and push-to-talk both hear it.
+- Formatting (bold, colour, size, alignment) needs a freeform slide: the first style request on a
+  template slide turns it into one (undo turns it back).
 - "Undo" reverts the last voice edit while you're still on that slide; after you move on it undoes
-  navigation. Only the current slide's text can change (never layout, HTML, notes or assets).
+  navigation. "Redo" re-applies the last undone edit on the slide on screen.
 - Keep one Decklin tab open: Chrome allows one speech-recognition session at a time.
 
 ## Switching to other apps

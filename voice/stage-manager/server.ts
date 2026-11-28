@@ -43,7 +43,7 @@ const PATTERNS: Array<[RegExp, (m: RegExpMatchArray) => Cmd]> = [
   [/^((go|jump|skip|head) )?(to )?(the )?(last|final) slide$/, () => ({ type: "GOTO", slide: deck.slides.length })],
   [/^((play|start|roll|run)( the)? (demo video|demo|video)|play( it)?|resume)$/, () => ({ type: "MEDIA", action: "play" })],
   [/^(pause|stop)( it| that| the (demo|video))?$/, () => ({ type: "MEDIA", action: "pause" })],
-  [/^undo( that)?$/, () => ({ type: "UNDO" })],
+  [/^(undo|revert)( that| it| the)?( last)?( edit| change)?$/, () => ({ type: "UNDO" })],
 ];
 // Named targets, resolved locally against deck.json so the common demo lines skip the agent:
 // "pull up the metrics", "I'll now go over our numbers", "jump to pricing". Exact names/aliases only.
@@ -207,6 +207,10 @@ function transcriptHook(p: { transcript?: string }) {
   }
   // Handled with no responseText and no view = VoiceOS says nothing and shows nothing (suppressResponse).
   // The screen change is the answer; a failure flashes on the deck instead of being spoken.
+  if (REDO_RE.test(said)) {
+    requestRedo("hook", heard);
+    return { decision: "handled" };
+  }
   if (cmd) {
     if (isDuplicate(cmd, heard, "hook")) return { decision: "handled" }; // the ambient lane already did it
     try {
@@ -244,12 +248,29 @@ const FILLER = /^(okay|ok|so|um|uh|alright|all right|please|hey|yeah|right)$/;
 
 // ---- Voice editing: "Decklin, change the headline to …" ----
 // Requests that start with an edit verb (after lead-ins like "can you" are cleaned off) go to the
-// page, which asks Claude for the change via /api/voice-edit and applies it to the current slide.
+// page, which asks Claude for the change via /api/edit-slide (Andy's live-edit engine: text and
+// formatting, template and freeform slides) and applies it to the current slide.
 // The voice server never sees the API key and never edits anything itself.
 // An edit must say what it edits, or use "it/that/this" right after the verb: "Decklin, make no
 // mistake, this market is huge" and push-to-talk dictation ("add milk to the list") are not edits.
 // Verb forms Chrome actually writes count too (live test: "changed the headline to …").
-const EDIT_RE = /^(chang(?:e|ed|es)|ma(?:ke|kes|de)|renam(?:e|ed|es)|replac(?:e|ed|es)|add(?:ed|s)?|remov(?:e|ed|es)|delet(?:e|ed|es)|updat(?:e|ed|es)|sets?|rewrit(?:e|es|ten)|edit(?:ed|s)?|puts?|insert(?:ed|s)?|swap(?:ped|s)?|drop(?:ped|s)?|fix(?:ed|es)?|shorten(?:ed|s)?|retitled?|reword(?:ed|s)?)\b(?= (it|that|this)\b|.*\b(headline|heading|title|subtitle|bullets?|points?|stats?|number|figure|slide|text|line|first|second|third|last)\b)/;
+const EDIT_NOUN = "headline|heading|title|subtitle|bullets?|points?|stats?|number|figure|slide|text|line|first|second|third|last|background|font|colou?r|box|shape|notes|image|logo";
+const EDIT_RE = new RegExp(
+  // Verbs that are never navigation: must name what they edit, or say it/that/this right after.
+  "^(?:(?:chang(?:e|ed|es)|ma(?:ke|kes|de)|renam(?:e|ed|es)|replac(?:e|ed|es)|add(?:ed|s)?|remov(?:e|ed|es)|delet(?:e|ed|es)|updat(?:e|ed|es)|sets?|rewrit(?:e|es|ten)|edit(?:ed|s)?|puts?|insert(?:ed|s)?|swap(?:ped|s)?|drop(?:ped|s)?|fix(?:ed|es)?|shorten(?:ed|s)?|retitled?|reword(?:ed|s)?" +
+  "|bold(?:ed)?|unbold|italici[sz]ed?|underlined?|highlight(?:ed)?|cent(?:er|re)d?|align(?:ed)?|colou?r(?:ed)?|increased?|decreased?|enlarged?|shrink|resized?|capitali[sz]ed?)\\b(?= (?:it|that|this)\\b|.*\\b(?:" + EDIT_NOUN + ")\\b)" +
+  // Verbs that also navigate or come up in talk: the thing edited must come straight after.
+  "|(?:moved?|turn(?:ed)?|give|clear(?:ed)?|erased?) (?:the |this |that |my |our )?(?:headline|heading|title|subtitle|bullets?|points?|stats?|text|background|font|box|shape|notes|image|logo)\\b)");
+// "Decklin, redo": re-applies the last voice edit undone on this slide (Andy's live-edit redo).
+const REDO_RE = /^(redo|re do)( that| it| the)?( last)?( edit| change)?$/;
+let lastRedo = 0; // both lanes can hear one "redo": act once
+function requestRedo(source: string, heard: string) {
+  if (away) return log("redo_ignored_away", { source, heard });
+  if (Date.now() - lastRedo < 2500) return log("redo_duplicate", { source, heard });
+  lastRedo = Date.now();
+  log("edit_redo_request", { source, heard });
+  notifyPage({ type: "redo_edit", heard });
+}
 let editsToUndo = 0; // how many voice edits the page can undo; "undo" goes to the page while > 0
 setOnEdited((n) => { editsToUndo = n; log("edit_applied", { undoable: n }); });
 let lastEdit = { t: 0, source: "", said: "" };
@@ -318,7 +339,10 @@ function ambient(heard: string) {
   // Only the opening words count: the whole phrase, its first non-filler clause, or the longest
   // leading run that is a command. Never a later sentence (see the product-name guard above).
   const first = command.split(/[,.;!?]+/).map(clean).filter((c) => c && !FILLER.test(c))[0] ?? "";
-  let cmd = matchFixed(clean(command)) ?? (first ? matchFixed(first) ?? resolvePrefix(first) : null) ?? resolvePrefix(command);
+  if (REDO_RE.test(clean(command)) || REDO_RE.test(first)) return requestRedo("wake", command);
+  // An edit request is never a run-on navigation command ("move the title to the top" is not "go to slide 1").
+  const editish = EDIT_RE.test(clean(command));
+  let cmd = matchFixed(clean(command)) ?? (editish ? null : (first ? matchFixed(first) ?? resolvePrefix(first) : null) ?? resolvePrefix(command));
   // One garbled word before the command (live test: "Decklin, Goshen next slide"): retry without it.
   const rest = clean(command).split(" ").slice(1).join(" ");
   if (!cmd && rest && !EDIT_RE.test(clean(command))) cmd = matchFixed(rest) ?? resolvePrefix(rest);

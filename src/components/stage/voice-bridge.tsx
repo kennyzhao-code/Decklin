@@ -12,8 +12,7 @@
 // Shows nothing unless voice is offline or a command failed (one dim line, bottom-right).
 import { useEffect, useRef, useState } from "react";
 import { usePodium } from "@/context/podium-context";
-import type { PitchSlide } from "@/lib/pitch-data";
-import type { SlideEdit } from "@/app/api/voice-edit/route";
+import type { useLiveEdits } from "@/lib/live-edit/use-live-edits";
 
 const STAGE_WS = process.env.NEXT_PUBLIC_STAGE_WS ?? "ws://127.0.0.1:4317/ws";
 
@@ -31,12 +30,11 @@ type SpeechRec = {
 };
 type StageState = { slide: number; asset: string | null; media: "idle" | "playing" | "paused" };
 type ServerMessage = { type: string; state?: StageState; cmd?: { type: string } | null; heard?: string | null; error?: string; text?: string };
-type EditUndo = { deckId: string; slideId: string; before: Partial<PitchSlide> };
 
 /** Present's room recorder (Deepgram, or Chrome speech as its fallback): when it runs, it owns the mic. */
 export type RoomSpeech = { utterances: { id: string; text: string }[]; status: string; backend: string; error?: string | null };
 
-export function VoiceBridge({ roomSpeech = null }: { roomSpeech?: RoomSpeech | null }) {
+export function VoiceBridge({ edits, roomSpeech = null }: { edits: ReturnType<typeof useLiveEdits>; roomSpeech?: RoomSpeech | null }) {
   const podium = usePodium();
   const latest = useRef(podium);
   latest.current = podium;
@@ -54,69 +52,11 @@ export function VoiceBridge({ roomSpeech = null }: { roomSpeech?: RoomSpeech | n
     noteTimer.current = setTimeout(() => setNote((n) => (n === text ? "" : n)), 3000);
   };
 
-  // Voice edits ("Decklin, change the headline to …"): the server forwards the request, Claude
-  // returns the changed fields via /api/voice-edit (key stays on the Next server), and we apply
-  // them with Decklin's own updateSlide. Decklin's undo covers navigation only, so keep our own.
-  const edits = useRef<EditUndo[]>([]);
-  const editing = useRef(false); // one edit at a time: two in flight would overwrite each other
-
-  const editSlide = async (text: string) => {
-    const p = latest.current;
-    const slide = p.activeDeck.slides[p.currentSlideIndex];
-    if (!slide) return;
-    // Canvas slides (the slide editor) draw only their free-form elements, so a title edit wouldn't show.
-    if (slide.layout === "canvas") return flash("voice edits don't work on canvas slides yet");
-    if (editing.current) return flash("still editing…");
-    editing.current = true;
-    clearTimeout(noteTimer.current);
-    setNote("editing…"); // stays until the result replaces it
-    try {
-      const res = await fetch("/api/voice-edit", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          instruction: text,
-          deckTitle: p.activeDeck.title,
-          slide: {
-            title: slide.title,
-            subtitle: slide.subtitle,
-            bullets: slide.bullets,
-            stats: slide.stats?.map(({ label, value, delta }) => ({ label, value, ...(delta ? { delta } : {}) })),
-          },
-        }),
-      });
-      const body = (await res.json().catch(() => ({}))) as { edit?: SlideEdit; error?: string };
-      if (!res.ok || !body.edit) return flash(body.error ?? "edit failed");
-      const e = body.edit;
-      if (!e.understood) return flash(`didn't catch “${text.slice(0, 40)}”`);
-      const patch: Partial<PitchSlide> = {};
-      if (e.title) patch.title = e.title; // never blank the headline
-      if (e.subtitle !== null) patch.subtitle = e.subtitle;
-      if (e.bullets !== null) patch.bullets = e.bullets;
-      if (e.stats !== null) patch.stats = e.stats.map(({ label, value, delta }) => ({ label, value, ...(delta ? { delta } : {}) }));
-      const keys = Object.keys(patch) as (keyof PitchSlide)[];
-      if (!keys.length) return flash("nothing to change");
-      // Applied to the slide that was on screen when the request was made, even if it moved since.
-      const before = Object.fromEntries(keys.map((k) => [k, slide[k]])) as Partial<PitchSlide>;
-      edits.current = [...edits.current.slice(-19), { deckId: p.activeDeck.id, slideId: slide.id, before }];
-      latest.current.updateSlide(p.activeDeck.id, slide.id, patch);
-      flash(e.summary || "edited");
-      send({ type: "edited", undoable: edits.current.length });
-    } catch {
-      flash("edit failed");
-    } finally {
-      editing.current = false;
-    }
-  };
-
-  const undoEdit = () => {
-    const last = edits.current.pop();
-    if (last) {
-      latest.current.updateSlide(last.deckId, last.slideId, last.before);
-      flash("edit undone");
-    }
-    send({ type: "edited", undoable: edits.current.length });
-  };
+  // Voice edits ("Decklin, make the title bold"): the server decides what is an edit and forwards
+  // it; Andy's live-edit engine (useLiveEdits -> /api/edit-slide) makes the change, keeps the undo/
+  // redo history and, in Practice, the feed. One engine for typed and spoken edits in both modes.
+  const editsRef = useRef(edits);
+  editsRef.current = edits;
 
   const send = (msg: unknown) => {
     if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(JSON.stringify(msg));
@@ -159,14 +99,15 @@ export function VoiceBridge({ roomSpeech = null }: { roomSpeech?: RoomSpeech | n
       const ws = new WebSocket(STAGE_WS);
       socket.current = ws;
       // On (re)connect the page is the authority: send our deck and where we are.
-      ws.onopen = () => { setNote(""); sendHello(); sendSync(); send({ type: "edited", undoable: edits.current.length }); };
+      ws.onopen = () => { setNote(""); sendHello(); sendSync(); send({ type: "edited", undoable: editsRef.current.undoable }); };
       // Ignore a superseded socket closing late (React StrictMode mounts twice in dev).
       ws.onclose = () => { if (socket.current !== ws) return; setNote("voice offline"); if (!stopped) retry = setTimeout(connect, 1500); };
       ws.onmessage = (e) => {
         const m: ServerMessage = JSON.parse(String(e.data));
         if (m.type === "error" && m.error) return flash(m.error);
-        if (m.type === "edit_request" && m.text) return void editSlide(m.text);
-        if (m.type === "undo_edit") return undoEdit();
+        if (m.type === "edit_request" && m.text) return editsRef.current.run(m.text, "voice");
+        if (m.type === "undo_edit") return void flash(editsRef.current.undoLast() ? "edit undone" : "nothing to undo");
+        if (m.type === "redo_edit") return void flash(editsRef.current.redoLast() ? "edit redone" : "nothing to redo");
         // Only act on real commands; the "connect" snapshot would undo our own sync.
         if (m.type === "state" && m.state && m.cmd) apply(m.state, m.heard ?? `VoiceOS: ${m.cmd.type}`);
       };
@@ -176,11 +117,17 @@ export function VoiceBridge({ roomSpeech = null }: { roomSpeech?: RoomSpeech | n
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // "Undo" means the edit just made on this slide: moving to another slide or deck drops the stack,
-  // so a later "undo" can't revert an edit on a slide that isn't on screen.
+  // Tell the server how many edits "Decklin, undo" can take back (edits made on this slide since
+  // arriving on it); otherwise "undo" means navigation.
+  useEffect(() => send({ type: "edited", undoable: edits.undoable }), [edits.undoable]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The one-line note follows the newest edit: "editing…" while it runs, then its summary or error.
+  const head = edits.entries[0];
   useEffect(() => {
-    if (edits.current.length) { edits.current = []; send({ type: "edited", undoable: 0 }); }
-  }, [podium.currentSlideIndex, podium.activeDeck.id]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!head || head.source !== "voice") return;
+    if (head.status === "working") { clearTimeout(noteTimer.current); setNote("editing…"); }
+    else if (head.status === "applied" || head.status === "no-change" || head.status === "failed") flash(head.error ?? head.summary ?? "edited");
+  }, [head?.id, head?.status]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // New or edited deck -> resend it. Local navigation -> report it (a no-op on the server when it
   // already matches, e.g. right after we applied a voice command).
@@ -241,7 +188,9 @@ export function VoiceBridge({ roomSpeech = null }: { roomSpeech?: RoomSpeech | n
     rec.onresult = (e) => {
       fails = 0;
       for (let i = e.resultIndex; i < e.results.length; i++) {
-        if (e.results[i].isFinal) send({ type: "heard", text: e.results[i][0].transcript });
+        if (!e.results[i].isFinal) continue;
+        const text = e.results[i][0].transcript;
+        send({ type: "heard", text });
       }
     };
     rec.onerror = (e) => {
