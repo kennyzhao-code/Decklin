@@ -1,115 +1,113 @@
-# Decklin — AI Stage Assistant
+<div align="center">
 
-TerminalX26 hackathon project: a voice-controlled pitch assistant.
+<img src="public/decklin-logo.png" alt="Decklin" width="96" />
 
-A personal AI stage manager for presenters. You talk; your slides, sheets and demo follow.
-The vision is in [`project_vision.md`](project_vision.md). The full plan is in
-[`docs/ARCHITECTURE_PLAN.md`](docs/ARCHITECTURE_PLAN.md).
+# Decklin
 
-## Who's working on what
+### Your pitching companion. Just talk.
 
-| Area | Owner | Where | Status |
-|---|---|---|---|
-| **Voice + agent** | Sparsh | `voice/` | Working end to end by voice in VoiceOS |
-| **Web app (Decklin)** | Kenny, Andy | repo root (Next.js) | Initial design; voice bridge in `src/components/stage/voice-bridge.tsx` |
-| **Session notes** | Parth, Andy | `src/lib/session/`, `src/app/api/notes`, `/notes/[sessionId]` | Working: Deepgram transcript → notes + follow-up email |
-| Deck content, metrics sheet, demo video, demo script | Anyone free | | Open |
+**Present, pull up your numbers, and fix your slides by voice. Then walk away with the notes and the follow-up email already written.**
 
+![Built on VoiceOS](https://img.shields.io/badge/built%20on-VoiceOS-0047FF?style=flat-square)
+![Claude](https://img.shields.io/badge/AI-Claude-111827?style=flat-square)
+![Next.js 14](https://img.shields.io/badge/Next.js-14-111827?style=flat-square)
+![TerminalX 2026](https://img.shields.io/badge/TerminalX-2026-0047FF?style=flat-square)
 
-### Session notes (`src/lib/session/`)
-VoiceOS only passes along speech addressed to it, so notes need a second listener. Present mode
-records the room through Deepgram (Chrome's speech recognition as fallback), stamps every finished
-sentence with the slide that was on screen, and saves the session. Ending the presentation opens
-`/notes/<id>`, which writes itself up on arrival: one Claude pass turns the tagged transcript into
-a summary, points per slide, questions with the unanswered ones flagged, objections, commitments,
-and a follow-up email draft. The transcript is also downloadable as a timestamped text file.
+<!-- Demo video: replace with the uploaded link → [▶ Watch the 60-second demo](https://…) -->
 
-Needs `DEEPGRAM_API_KEY` (a Member-or-higher key: the browser gets a short-lived token, never the
-key) alongside the existing `TERMINALX26_API_KEY`, which the notes pass uses. Press `T` in present
-mode for the live transcript, which is a debugging view; the corner pill toggles recording.
+</div>
 
-### Sparsh: voice + agent (`voice/`)
-Everything from the presenter's voice to a change on screen:
-- The **VoiceOS integration**: tools the VoiceOS agent calls (`next_slide`, `go_to_slide`,
-  `open_asset`, `play_demo`, …) and the transcript hook that handles plain commands
-  ("next slide") instantly, without the AI.
-- **Agent prompting**: how the agent reads natural speech in context (current slide, slide
-  titles, asset names) and when it should do nothing.
-- **Transcription quality**: wake words, vocabulary hints, mishears, latency.
-- **Safety**: tools only accept known slide/asset names, nothing leaves the laptop, and voice is
-  ignored while the demo plays (except pause, close, undo).
-- The **stage server** that owns "what's on screen" and talks to the web app.
+---
 
-### Frontend: the web app
-The real deck UI. The voice side only needs the web app to speak the WebSocket contract in
-[plan section 8](docs/ARCHITECTURE_PLAN.md#8-web-app-contract-for-the-frontend-owner):
-receive `cmd` messages, render them, and report state. `voice/stage-manager/deck.html` is a
-throwaway stand-in that already speaks a simplified version of it. Use it as a reference, and
-replace it.
+## The problem
 
-## Web app: Decklin (repo root)
+Every presenter is stuck in one of two places: **behind the laptop**, fumbling with keys instead of facing the room, or **holding a clicker** that only goes forward and back.
 
-Next.js app by the frontend team. Next.js web application for authoring/importing presentations, binding external browser assets (spreadsheets, demos, URLs, videos), and running hands-free live sessions via VoiceOS / MCP tools.
+Then an investor asks to see the metrics. Or you notice a typo while rehearsing out loud. A clicker can't help with either.
 
-### Run Locally
+## What Decklin does
+
+| | You say | Decklin does |
+|---|---|---|
+| 🎤 **Present by voice** | *"Decklin, next slide." · "Decklin, go to pricing."* | Moves the deck. No clicker, no keyboard. |
+| 📊 **Pull things up** | *"Decklin, pull up the metrics." · "Decklin, open Excel." · "Back to the slides."* | Opens the sheet or demo linked to that slide, switches to Excel, Word or PowerPoint, and comes back. |
+| ✏️ **Edit while you rehearse** | *"Decklin, change the headline to…" · "Decklin, make the title smaller."* | Edits the slide on screen in 1–4 s. Every edit is logged in a sidebar with its own **undo / redo**. |
+| ✨ **Build the deck** | Drop in your notes and a metrics CSV | Claude drafts the whole deck, with your numbers linked to the right slide. Or import your own slides. |
+| 📝 **After the pitch** | *(nothing: it was listening)* | A transcript stamped by slide, notes, unanswered questions, objections, next steps, a **follow-up email draft**, and suggested slide fixes from what the room pushed back on. |
+
+## Why it's different
+
+- **It knows your deck, not just "next".** Decklin knows your slide titles, linked assets and what's on screen, so *"pull up the numbers"* opens the right sheet and *"go to the team slide"* finds it.
+- **Common commands skip the AI.** A VoiceOS transcript hook catches common commands like "next slide" and runs them in about 1–15 ms. Only vague requests go to an agent.
+- **It knows when you're talking to it.** "Decklin" is also the product's name. *"With Decklin you never touch the keyboard"* is part of the pitch, while *"Decklin, next slide"* is a command. Only words right after the wake word count, and while a demo video plays, voice commands (except pause, close and undo) are ignored.
+- **Edits you can trust on stage.** The AI returns structured edit operations, and the app checks each one before applying it. Each edit has its own undo and redo, which jump back to the slide it changed. A soft blue glow around the screen shows when Decklin is listening.
+- **Rehearsal and presentation in one mode.** You practice in the same view you present from, and fix slides by voice without opening an editor.
+- **It closes the loop.** The pitch doesn't end at the last slide: the follow-up email and the deck fixes are drafted from what was actually said in the room.
+
+## How it works
+
+```mermaid
+flowchart LR
+    V(["🎤 Presenter"]) -->|"Decklin, …"| W["Wake-word lane<br/>Chrome / Deepgram"]
+    V -->|push-to-talk| VO["VoiceOS agent"]
+    VO -->|"8 MCP tools +<br/>transcript hook"| S["Stage server<br/>(Bun, localhost)"]
+    W --> S
+    S -->|"navigate · open asset ·<br/>switch app"| P["Decklin web app<br/>Present mode"]
+    S -->|edit request| E["/api/edit-slide<br/>Claude Haiku 5.5"]
+    E -->|validated ops| P
+    P -->|room transcript| N["/api/notes<br/>notes · follow-up email"]
+    N --> F["/api/deck-fixes<br/>slide fixes to approve"]
+```
+
+- **VoiceOS integration** (`voice/stage-manager`): an MCP server with 8 tools (`next_slide`, `go_to_slide`, `open_asset`, `play_demo`, `undo_last`, …). Its transcript hook handles common commands before VoiceOS's agent runs. Install it with `bun deploy.ts`.
+- **Hands-free wake word:** VoiceOS 0.1.43 includes wake-word code but never starts it, so we built our own listener. Chrome (or Deepgram, boosted to recognize "Decklin") listens and only acts on speech addressed to Decklin, including the misspellings speech recognition produces ("Deckling", "Deckland", "Declan").
+- **One stage server** holds what's on screen. Voice, VoiceOS, keyboard and clicker all go through the same `dispatch()`, so they never disagree.
+- **AI where it earns its place:** Claude Haiku 5.5 for live edits (speed), Claude Opus 5.5 for drafting decks and slide fixes (quality). API keys are used only on the server.
+
+## Run it locally
 
 ```bash
 npm install
-npm run dev
+cp .env.example .env          # add TERMINALX26_API_KEY (Claude); DEEPGRAM_API_KEY is optional
+npm run dev                   # → http://127.0.0.1:3000
+
+# voice server, in a second terminal (needs Bun: https://bun.sh)
+cd voice/stage-manager && bun standalone.ts
 ```
 
-Open `http://localhost:3000`.
+Open a deck in **Chrome**, click **Present**, allow the microphone, and say *"Decklin, next slide."* The **Decklin: 60-second pitch** deck is a ready-made demo. For VoiceOS push-to-talk, see [`voice/stage-manager/README.md`](voice/stage-manager/README.md).
 
-### Application Routes
+| Key | In Present |
+|---|---|
+| `←` `→` / clicker | Previous / next slide |
+| `E` | Show or hide the Live edits sidebar |
+| `Z` / `Shift+Z` | Undo / redo Decklin's last edit |
+| `T` | Live transcript |
+| `L` | Turn wake-word listening on or off |
+| `F` | Fullscreen |
 
-- `/` — **Decks Workspace**: Local presentation library (`localStorage` persisted), blank deck creation, Three.js 3D file ingestion dropzone (`.md`, `.html`, `.json`, `.pdf`, slide images), and 3D deck preview.
-- `/studio/[deckId]` — **Deck & Asset Studio**: 3-pane editor with slide reordering, inline editing (standard layouts, image slides, and custom HTML artifact slides), callout stats, speaker notes, topic keywords, CSV/URL asset registration (`overlay` iframe vs `popup` child browser window), and 2D/3D stage preview.
-- `/present/[deckId]` — **Live Present Mode**: Full-viewport presentation stage. Arms session mic state exclusively on entry and disarms on exit. Includes slide grid (`G`), speaker notes (`N`), 3D spatial view, `Last cue` tally with Undo (`Z`), and live `window.__DECKLIN_MCP__` state inspection.
+## Built with
 
-### VoiceOS / MCP Client Hook
+**VoiceOS** (custom MCP integration) · **Claude** via the Anthropic SDK (Haiku 5.5, Opus 5.5, structured outputs) · **Next.js 14** + React + Tailwind · **Bun** stage server over WebSockets · **Deepgram** / Web Speech API for transcription · **Remotion** for the demo video.
 
-While in Present Mode (or anywhere inside `PodiumProvider`), external WebSocket/VoiceOS bridges can invoke `window.__DECKLIN_MCP__`:
-- `next_slide()` / `prev_slide()` / `go_to_slide(indexOrTopic)`
-- `open_asset(keyOrAlias)` / `close_asset()` / `play_demo(keyOrAlias)`
-- `undo()` / `get_state()` / `utterance(naturalSpeechText)`
-
-## Try the voice side now
-
-```bash
-cd voice/stage-manager && bun standalone.ts     # then open http://127.0.0.1:4317
-```
-
-This runs keyboard-only, without VoiceOS: → ← slides, M metrics, D demo, P play/pause, Esc
-close, Z undo. With VoiceOS installed, the same deck is driven by voice. See
-[`voice/stage-manager/README.md`](voice/stage-manager/README.md).
-
-## Findings so far (details in `docs/research/`)
-
-- **VoiceOS has no speech-to-text API.** It does the listening; integrations only ever get text.
-- **Hands-free agent mode needs a wake word** (default "VoiceOS", configurable). Speech
-  without one is ignored, so "VoiceOS, next slide" works and a bare "next slide" doesn't.
-- **Dictation can't give a continuous transcript.** From the VoiceOS app's code, hands-free
-  dictation is one recording (up to 20 min) delivered when you stop. The dictation hook fires
-  once, on the final text. So **session notes need our own speech-to-text**
-  (Web Speech API or Deepgram in the web app), or timeline-only notes for the MVP.
-- **Installing a custom integration:** the docs' "Install from folder" screen isn't in the current app.
-  The route that works: **Apps → Custom → Create** any placeholder app and Save it, then
-  `bun voice/stage-manager/deploy.ts` copies our code in. VoiceOS keeps its own copy of the manifest:
-  it only re-reads ours through the **Try again** button, which appears when the app is in an error
-  state. The manifest `summary` must be at most 140 characters, or VoiceOS silently rejects it.
-- **How commands flow (measured):** our transcript hook sees every agent-mode command first and handles
-  common ones itself in about 1–15 ms. It returns no spoken text, so VoiceOS stays silent and shows
-  nothing. Vaguer requests go to VoiceOS's agent, which calls our tools in about 3 s and may speak a
-  reply (turn off "Enable Agent voice" in VoiceOS for a silent demo).
-- **Wake word:** in hands-free mode, VoiceOS only acts if the wake word comes **first** (optionally
-  after "hey" or "okay"), and the command is what follows it.
-
-## Repo layout
+## Repo map
 
 ```
-project_vision.md          the vision
-docs/ARCHITECTURE_PLAN.md  architecture, tools, prompting, safety, web app contract, spikes
-docs/research/             what we learned about VoiceOS
-voice/stage-manager/       VoiceOS integration + stage server + stand-in deck (Sparsh)
-voice/probe/               logs everything VoiceOS sends, for testing (Sparsh)
+src/app/             web app: home, studio (editor), present, notes, API routes
+src/lib/live-edit/   voice edits: schema, validation, undo/redo
+src/lib/deck-builder/ AI deck drafting from notes + metrics
+src/lib/session/     room transcription and session records
+voice/stage-manager/ VoiceOS integration + stage server
+demo-video/          Remotion project for the 60-second demo
+docs/                architecture plan, VoiceOS research, team notes
 ```
+
+## Team
+
+Built in one day at **TerminalX 2026** by **Andy Jung**, **Kenny Zhao**, **Mahek Patel**, **Parth Sanan** and **Sparsh Kochhar**.
+
+<div align="center">
+
+**Decklin.** *Just talk.*
+
+</div>
