@@ -12,6 +12,7 @@
 // Shows nothing unless voice is offline or a command failed (one dim line, bottom-right).
 import { useEffect, useRef, useState } from "react";
 import { usePodium } from "@/context/podium-context";
+import type { useLiveEdits } from "@/lib/live-edit/use-live-edits";
 
 const STAGE_WS = process.env.NEXT_PUBLIC_STAGE_WS ?? "ws://127.0.0.1:4317/ws";
 
@@ -23,13 +24,17 @@ type SpeechRec = {
   onresult: ((e: { resultIndex: number; results: ArrayLike<{ isFinal: boolean } & ArrayLike<{ transcript: string }>> }) => void) | null;
   onerror: ((e: { error: string }) => void) | null;
   onend: (() => void) | null;
+  onstart: (() => void) | null;
   start: () => void;
   abort: () => void;
 };
 type StageState = { slide: number; asset: string | null; media: "idle" | "playing" | "paused" };
-type ServerMessage = { type: string; state?: StageState; cmd?: { type: string } | null; heard?: string | null; error?: string };
+type ServerMessage = { type: string; state?: StageState; cmd?: { type: string } | null; heard?: string | null; error?: string; text?: string };
 
-export function VoiceBridge() {
+/** Present's room recorder (Deepgram, or Chrome speech as its fallback): when it runs, it owns the mic. */
+export type RoomSpeech = { utterances: { id: string; text: string }[]; status: string; backend: string; error?: string | null };
+
+export function VoiceBridge({ edits, roomSpeech = null }: { edits: ReturnType<typeof useLiveEdits>; roomSpeech?: RoomSpeech | null }) {
   const podium = usePodium();
   const latest = useRef(podium);
   latest.current = podium;
@@ -46,6 +51,12 @@ export function VoiceBridge() {
     clearTimeout(noteTimer.current);
     noteTimer.current = setTimeout(() => setNote((n) => (n === text ? "" : n)), 3000);
   };
+
+  // Voice edits ("Decklin, make the title bold"): the server decides what is an edit and forwards
+  // it; Andy's live-edit engine (useLiveEdits -> /api/edit-slide) makes the change, keeps the undo/
+  // redo history and, in Practice, the feed. One engine for typed and spoken edits in both modes.
+  const editsRef = useRef(edits);
+  editsRef.current = edits;
 
   const send = (msg: unknown) => {
     if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(JSON.stringify(msg));
@@ -88,12 +99,15 @@ export function VoiceBridge() {
       const ws = new WebSocket(STAGE_WS);
       socket.current = ws;
       // On (re)connect the page is the authority: send our deck and where we are.
-      ws.onopen = () => { setNote(""); sendHello(); sendSync(); };
+      ws.onopen = () => { setNote(""); sendHello(); sendSync(); send({ type: "edited", undoable: editsRef.current.undoable }); };
       // Ignore a superseded socket closing late (React StrictMode mounts twice in dev).
       ws.onclose = () => { if (socket.current !== ws) return; setNote("voice offline"); if (!stopped) retry = setTimeout(connect, 1500); };
       ws.onmessage = (e) => {
         const m: ServerMessage = JSON.parse(String(e.data));
         if (m.type === "error" && m.error) return flash(m.error);
+        if (m.type === "edit_request" && m.text) return editsRef.current.run(m.text, "voice");
+        if (m.type === "undo_edit") return void flash(editsRef.current.undoLast() ? "edit undone" : "nothing to undo");
+        if (m.type === "redo_edit") return void flash(editsRef.current.redoLast() ? "edit redone" : "nothing to redo");
         // Only act on real commands; the "connect" snapshot would undo our own sync.
         if (m.type === "state" && m.state && m.cmd) apply(m.state, m.heard ?? `VoiceOS: ${m.cmd.type}`);
       };
@@ -103,46 +117,108 @@ export function VoiceBridge() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Tell the server how many edits "Decklin, undo" can take back (edits made on this slide since
+  // arriving on it); otherwise "undo" means navigation.
+  useEffect(() => send({ type: "edited", undoable: edits.undoable }), [edits.undoable]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The one-line note follows the newest edit: "editing…" while it runs, then its summary or error.
+  const head = edits.entries[0];
+  useEffect(() => {
+    if (!head || head.source !== "voice") return;
+    if (head.status === "working") { clearTimeout(noteTimer.current); setNote("editing…"); }
+    else if (head.status === "applied" || head.status === "no-change" || head.status === "failed") flash(head.error ?? head.summary ?? "edited");
+  }, [head?.id, head?.status]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // New or edited deck -> resend it. Local navigation -> report it (a no-op on the server when it
   // already matches, e.g. right after we applied a voice command).
   useEffect(sendHello, [podium.activeDeck]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(sendSync, [podium.currentSlideIndex, podium.activeAssetId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Wake-word listening (while Present's mic is armed; L toggles): Chrome's speech recognition sends
-  // each finished phrase to the server, which ignores anything not addressed to "Decklin".
-  // Chrome sends this audio to Google for recognition.
+  // Chrome runs one speech recognition session per browser, so two recognizers knock each other out.
+  // While Present's room recorder runs, the wake lane reads its finished sentences instead of
+  // listening itself; our own recognizer only runs where there's no recorder (Practice, recording
+  // off) or the recorder's Chrome fallback has died.
+  const useRoom = roomSpeech !== null && !(roomSpeech.status === "failed" && roomSpeech.backend === "webspeech");
+  const forwarded = useRef(new Set<string>());
   useEffect(() => {
-    if (!ambient || !podium.micListening) return;
+    if (!roomSpeech) return;
+    for (const u of roomSpeech.utterances) {
+      if (forwarded.current.has(u.id)) continue;
+      forwarded.current.add(u.id); // even when not sent, so nothing is replayed later
+      if (useRoom && ambient && podium.micListening) send({ type: "heard", text: u.text });
+    }
+  }, [roomSpeech?.utterances]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!useRoom || !roomSpeech?.error || roomSpeech.backend !== "webspeech") return;
+    send({ type: "listen", event: "room_error", detail: roomSpeech.error });
+    flash(/network/.test(roomSpeech.error) ? "wake word needs internet" : roomSpeech.error.slice(0, 60));
+  }, [roomSpeech?.error]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!roomSpeech) return;
+    send({ type: "listen", event: `room_${roomSpeech.status}`, detail: roomSpeech.backend });
+    if (roomSpeech.status === "listening" && ambient) flash("listening for “Decklin”");
+  }, [roomSpeech?.status, roomSpeech?.backend]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Wake-word listening of our own (while the page's mic is armed; L toggles): Chrome's speech
+  // recognition sends each finished phrase to the server, which ignores anything not addressed to
+  // "Decklin". Chrome sends this audio to Google for recognition.
+  useEffect(() => {
+    if (!ambient || !podium.micListening || useRoom) return;
     const w = window as unknown as { SpeechRecognition?: new () => SpeechRec; webkitSpeechRecognition?: new () => SpeechRec };
     const Recognition = w.SpeechRecognition ?? w.webkitSpeechRecognition;
     if (!Recognition) { flash("wake word needs Chrome"); setAmbient(false); return; }
     let active = true;
     let fails = 0; // consecutive sessions that ended in an error: back off restarts
+    // Report what Chrome's recognizer does to the voice server log (the only way to see it remotely).
+    const report = (event: string, detail = "") => send({ type: "listen", event, detail });
+    // start() throws if Chrome hasn't released the previous session yet (the mic is re-armed quickly
+    // when decks load): retry instead of silently never listening.
+    const begin = (attempt = 0) => {
+      if (!active) return;
+      try { rec.start(); } catch (err) {
+        report("start_failed", String(err).slice(0, 80));
+        if (attempt < 10) setTimeout(() => begin(attempt + 1), 300);
+      }
+    };
     const rec = new Recognition();
     rec.continuous = true;
     rec.interimResults = false;
     rec.lang = "en-US";
+    rec.onstart = () => report("started");
     rec.onresult = (e) => {
       fails = 0;
       for (let i = e.resultIndex; i < e.results.length; i++) {
         if (!e.results[i].isFinal) continue;
         const text = e.results[i][0].transcript;
         send({ type: "heard", text });
-        // Practice's live editing listens for "Decklin, <edit>" in the same transcript.
-        window.dispatchEvent(new CustomEvent("decklin:heard", { detail: text }));
       }
     };
     rec.onerror = (e) => {
+      if (e.error !== "no-speech" && e.error !== "aborted") report("error", e.error);
       if (e.error === "not-allowed" || e.error === "service-not-allowed") { active = false; setAmbient(false); flash("microphone blocked"); }
       else if (e.error === "network") { fails++; flash("wake word needs internet"); }
       else if (e.error === "audio-capture") { fails++; flash("no microphone"); }
     };
     // Chrome ends sessions after silence or about a minute: restart while still on.
-    rec.onend = () => { if (active) setTimeout(() => { if (active) try { rec.start(); } catch {} }, Math.min(250 * 2 ** fails, 8000)); };
-    try { rec.start(); } catch {}
+    // Normal end of a session: restart at once. Timers are throttled in hidden pages (e.g. behind
+    // Excel), so only the error backoff uses one.
+    rec.onend = () => {
+      if (!active) return;
+      if (fails === 0) return begin();
+      setTimeout(() => begin(), Math.min(250 * 2 ** fails, 8000));
+    };
+    begin();
     flash("listening for “Decklin”");
     return () => { active = false; rec.abort(); };
-  }, [ambient, podium.micListening]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ambient, podium.micListening, useRoom]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Tell the server when Present is hidden (another app in front) or visible again, so "back to the
+  // slides" state stays right if the presenter returns by hand, and the log shows what happened.
+  useEffect(() => {
+    const report = () => send({ type: "visibility", hidden: document.hidden });
+    document.addEventListener("visibilitychange", report);
+    return () => document.removeEventListener("visibilitychange", report);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // L toggles wake-word listening.
   useEffect(() => {

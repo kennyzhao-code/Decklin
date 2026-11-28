@@ -80,7 +80,8 @@ Instruction (spoken): ${instruction.slice(0, 500)}`;
         system: SYSTEM,
         messages: [{ role: "user", content: userText }],
       },
-      { signal: req.signal }
+      // The room is waiting and edits run one at a time: a hung call must not block the queue.
+      { signal: req.signal, timeout: 20_000, maxRetries: 1 }
     );
     if (response.stop_reason === "refusal") {
       return NextResponse.json({ error: "The model declined this edit." }, { status: 422 });
@@ -96,10 +97,11 @@ Instruction (spoken): ${instruction.slice(0, 500)}`;
     if (error instanceof Anthropic.RateLimitError) {
       return NextResponse.json({ error: "Rate limited. Try again in a minute." }, { status: 429 });
     }
-    if (error instanceof Anthropic.APIError) {
-      return NextResponse.json({ error: `Model API error ${error.status}: ${error.message.slice(0, 300)}` }, { status: 502 });
-    }
     if (req.signal.aborted) return NextResponse.json({ error: "Cancelled." }, { status: 499 });
+    // Status only: the raw message is shown on stage and can carry request details.
+    if (error instanceof Anthropic.APIError) {
+      return NextResponse.json({ error: `Model API error ${error.status ?? ""}`.trim() }, { status: 502 });
+    }
     return NextResponse.json({ error: "Edit failed." }, { status: 500 });
   }
 }

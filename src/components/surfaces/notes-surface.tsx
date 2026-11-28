@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Check, Copy, Download, Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { loadSession, saveSession, type SessionNotes, type SessionRecord } from "@/lib/session/types";
+import { loadSession, saveSession, type SessionNotes, type SessionRecord, type Utterance } from "@/lib/session/types";
 
 interface NotesSurfaceProps {
   sessionId: string;
@@ -85,12 +85,9 @@ export function NotesSurface({ sessionId }: NotesSurfaceProps) {
     : null;
 
   const downloadTranscript = () => {
-    const lines = session.utterances.map((u) => {
-      const mins = String(Math.floor(u.at / 60000)).padStart(2, "0");
-      const secs = String(Math.floor((u.at % 60000) / 1000)).padStart(2, "0");
-      const who = u.role === "presenter" ? "You" : u.role === "room" ? "Room" : "Speaker";
-      return `[${mins}:${secs}] [${u.slideIndex + 1}. ${u.slideTitle}] ${who}: ${u.text}`;
-    });
+    const lines = session.utterances.map(
+      (u) => `[${stamp(u.at)}] [${u.slideIndex + 1}. ${u.slideTitle}] ${who(u)}: ${u.text}`
+    );
     const header = `${session.deckTitle} — transcript\n${new Date(session.startedAt).toLocaleString()}\n\n`;
     const blob = new Blob([header + lines.join("\n") + "\n"], { type: "text/plain;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -225,12 +222,57 @@ export function NotesSurface({ sessionId }: NotesSurfaceProps) {
         <p className="mt-10 font-mono text-sm text-ink-muted">
           {session.utterances.length === 0
             ? "This session captured no speech, so there is nothing to write up."
-            : "Notes could not be generated. Use Regenerate, or download the transcript."}
+            : "Notes could not be generated. Use Regenerate, or read the transcript below."}
         </p>
+      )}
+
+      {session.utterances.length > 0 && (
+        <div className="mt-10">
+          <Section title={`Transcript (${session.utterances.length} lines)`}>
+            {groupBySlide(session.utterances).map((g) => (
+              <div key={g.key} className="mb-4">
+                <p className="font-mono text-[11px] uppercase tracking-wider text-ink-subtle">
+                  {String(g.slideIndex + 1).padStart(2, "0")} · {g.slideTitle}
+                </p>
+                <ul className="mt-1 space-y-1 text-sm leading-relaxed text-ink">
+                  {g.lines.map((u) => (
+                    <li key={u.id} className="flex gap-3">
+                      <span className="shrink-0 font-mono text-[11px] tabular-nums text-ink-subtle pt-0.5">{stamp(u.at)}</span>
+                      <span>
+                        {u.role !== "unknown" && <span className="mr-1 font-semibold">{who(u)}:</span>}
+                        {u.text}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </Section>
+        </div>
       )}
       </article>
     </main>
   );
+}
+
+/** mm:ss since the session started. */
+function stamp(ms: number) {
+  const mins = String(Math.floor(ms / 60000)).padStart(2, "0");
+  const secs = String(Math.floor((ms % 60000) / 1000)).padStart(2, "0");
+  return `${mins}:${secs}`;
+}
+
+const who = (u: Utterance) => (u.role === "presenter" ? "You" : u.role === "room" ? "Room" : "Speaker");
+
+/** Consecutive lines said on the same slide, in order (a slide revisited later gets a new group). */
+function groupBySlide(utterances: Utterance[]) {
+  const groups: { key: string; slideIndex: number; slideTitle: string; lines: Utterance[] }[] = [];
+  for (const u of utterances) {
+    const last = groups[groups.length - 1];
+    if (last && last.slideIndex === u.slideIndex) last.lines.push(u);
+    else groups.push({ key: u.id, slideIndex: u.slideIndex, slideTitle: u.slideTitle, lines: [u] });
+  }
+  return groups;
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {

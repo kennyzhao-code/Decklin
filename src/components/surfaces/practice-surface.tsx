@@ -165,7 +165,7 @@ export function PracticeSurface({ deckId }: PracticeSurfaceProps) {
 
   return (
     <div className={`flex min-h-screen w-full flex-col ${shell}`}>
-      <VoiceBridge />
+      <VoiceBridge edits={liveEdits} />
       {/* Practice Rehearsal Top Bar */}
       <header
         className={`flex h-14 shrink-0 items-center justify-between border-b ${border} bg-white/5 px-4 sm:px-6`}

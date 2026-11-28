@@ -6,7 +6,6 @@ import type { PitchSlide } from "@/lib/pitch-data";
 import { applyOps, slideForModel } from "./apply";
 import { elementsFromSlide } from "@/lib/canvas";
 import { normalizeOp, type SlideEdit } from "./schema";
-import { parseHeard } from "./voice";
 
 export type LiveEditStatus = "working" | "applied" | "no-change" | "failed" | "undone";
 
@@ -28,10 +27,9 @@ export interface LiveEditEntry {
   /** False once a newer edit lands on the same slide after this one was undone. */
   redoable?: boolean;
   ms?: number;
+  /** When it was last applied (or redone): voice undo only reaches edits made on this visit to the slide. */
+  appliedAt?: number;
 }
-
-/** Event VoiceBridge fires with each finished phrase Chrome transcribes. */
-export const HEARD_EVENT = "decklin:heard";
 
 /** A patch that puts a slide back exactly as `before`, clearing fields an edit added since. */
 const restorePatch = (before: PitchSlide, current: PitchSlide | undefined): Partial<PitchSlide> => {
@@ -41,7 +39,7 @@ const restorePatch = (before: PitchSlide, current: PitchSlide | undefined): Part
 };
 
 /**
- * Live slide editing for Practice mode: "Decklin, <edit>" (or typed text) goes to
+ * Live slide editing (Practice and Present): "Decklin, <edit>" (or typed text) goes to
  * /api/edit-slide, the returned ops are applied to the slide that was on screen, and each
  * request becomes an entry in a feed with undo and redo.
  */
@@ -53,7 +51,6 @@ export function useLiveEdits() {
   const entriesRef = useRef(entries);
   entriesRef.current = entries;
   const queue = useRef<Promise<void>>(Promise.resolve());
-  const armedUntil = useRef(0);
   const [lastAppliedAt, setLastAppliedAt] = useState(0);
 
   const patchEntry = (id: string, patch: Partial<LiveEditEntry>) =>
@@ -126,7 +123,7 @@ export function useLiveEdits() {
         setEntries((list) =>
           list.map((x) =>
             x.id === entry.id
-              ? { ...x, status: "applied", summary, before, after, ms }
+              ? { ...x, status: "applied", summary, before, after, ms, appliedAt: Date.now() }
               : x.slideId === entry.slideId && x.status === "undone"
               ? { ...x, redoable: false }
               : x
@@ -159,39 +156,44 @@ export function useLiveEdits() {
       ?.slides.find((s) => s.id === entry.slideId);
     latest.current.updateSlide(entry.deckId, entry.slideId, restorePatch(entry.after, current));
     setLastAppliedAt(Date.now());
-    patchEntry(id, { status: "applied" });
+    patchEntry(id, { status: "applied", appliedAt: Date.now() });
   }, []);
 
-  // Voice: VoiceBridge forwards each transcript; act on "Decklin, <edit>".
+  // Voice ("Decklin, undo" / "Decklin, redo", routed by the voice server through VoiceBridge):
+  // only edits on the slide on screen, made since arriving on it. After moving on, "undo" means
+  // navigation again (the server decides, from `undoable`).
+  const navAt = useRef(0);
+  const [, rerender] = useState(0);
   useEffect(() => {
-    const onHeard = (e: Event) => {
-      const text = String((e as CustomEvent<string>).detail ?? "");
-      const intent = parseHeard(text, Date.now() < armedUntil.current);
-      armedUntil.current = 0;
-      if (!intent) return;
-      if (intent.kind === "armed") {
-        armedUntil.current = Date.now() + 4000;
-      } else if (intent.kind === "undo-edit") {
-        const last = entriesRef.current.find((x) => x.status === "applied");
-        if (last) undo(last.id);
-      } else if (intent.kind === "redo-edit") {
-        // The slide most recently undone on, then that slide's next redo.
-        const recent = entriesRef.current.find((x) => x.status === "undone" && x.redoable);
-        const target = recent && entriesRef.current.find((x) => x.slideId === recent.slideId && canRedo(entriesRef.current, x));
-        if (target) redo(target.id);
-      } else {
-        run(intent.command, "voice");
-      }
-    };
-    window.addEventListener(HEARD_EVENT, onHeard);
-    return () => window.removeEventListener(HEARD_EVENT, onHeard);
-  }, [run, undo, redo]);
+    navAt.current = Date.now();
+    rerender((n) => n + 1);
+  }, [podium.currentSlideIndex, podium.activeDeck.id]);
+  const onScreen = (e: LiveEditEntry) => {
+    const p = latest.current;
+    return e.slideId === p.activeDeck.slides[p.currentSlideIndex]?.id && (e.appliedAt ?? 0) > navAt.current;
+  };
+  const undoLast = useCallback(() => {
+    const e = entriesRef.current.find((x) => onScreen(x) && canUndo(entriesRef.current, x));
+    if (e) undo(e.id);
+    return !!e;
+  }, [undo]); // eslint-disable-line react-hooks/exhaustive-deps
+  const redoLast = useCallback(() => {
+    const p = latest.current;
+    const slideId = p.activeDeck.slides[p.currentSlideIndex]?.id;
+    const e = entriesRef.current.find((x) => x.slideId === slideId && canRedo(entriesRef.current, x));
+    if (e) redo(e.id);
+    return !!e;
+  }, [redo]);
+  const undoable = entries.filter((e) => e.status === "applied" && onScreen(e)).length;
 
   return {
     entries,
     run,
     undo,
     redo,
+    undoLast,
+    redoLast,
+    undoable,
     lastAppliedAt,
     canUndo: (e: LiveEditEntry) => canUndo(entries, e),
     canRedo: (e: LiveEditEntry) => canRedo(entries, e),

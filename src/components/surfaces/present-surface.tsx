@@ -9,6 +9,7 @@ import { TranscriptPanel } from "@/components/stage/transcript-panel";
 import { VoiceBridge } from "@/components/stage/voice-bridge";
 import { usePodium } from "@/context/podium-context";
 import { useSessionRecorder } from "@/lib/session/use-session-recorder";
+import { useLiveEdits } from "@/lib/live-edit/use-live-edits";
 import type { SessionAction, TranscriptBackend } from "@/lib/session/types";
 
 interface PresentSurfaceProps {
@@ -52,6 +53,7 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
   const keyterms = useMemo(() => {
     const seen = new Set<string>();
     return [
+      "Decklin",
       activeDeck.title,
       ...activeDeck.slides.flatMap((s) => [s.title, ...s.topicKeywords]),
       ...activeDeck.assets.flatMap((a) => [a.title, a.key, ...a.voiceAliases]),
@@ -63,7 +65,8 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
         seen.add(key);
         return true;
       })
-      .slice(0, 100);
+      // Deepgram allows 500 tokens of keyterms and suggests 20-50 terms; full slide titles add up.
+      .slice(0, 40);
   }, [activeDeck]);
 
   const slideForStamp = activeDeck.slides[currentSlideIndex] ?? activeDeck.slides[0];
@@ -86,11 +89,20 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
 
   const [isFullscreen, setIsFullscreen] = useState(false);
 
-  // Sync deck, arm mic strictly for the live presentation, and attempt native fullscreen
+  // Voice edits ("Decklin, make the title bold"): the same engine as Practice, no feed on stage.
+  const liveEdits = useLiveEdits();
+
+  // Switch decks only when the URL names a different one: setActiveDeckId also resets the slide to
+  // 1, and every voice edit changes `decks`.
   useEffect(() => {
-    if (deckId && decks.some((d) => d.id === deckId)) {
+    if (deckId && deckId !== activeDeck.id && decks.some((d) => d.id === deckId)) {
       setActiveDeckId(deckId);
     }
+  }, [deckId, decks, activeDeck.id, setActiveDeckId]);
+
+  // Arm mic strictly for the live presentation and attempt native fullscreen: once per visit, not
+  // on every deck change (a voice edit changes the deck and used to drop fullscreen and the mic).
+  useEffect(() => {
     setMicListening(true);
 
     const el = stageRef.current;
@@ -112,7 +124,7 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
         document.exitFullscreen().catch(() => {});
       }
     };
-  }, [deckId, decks, setActiveDeckId, setMicListening]);
+  }, [setMicListening]);
 
   const exitPresentation = () => {
     closeAsset();
@@ -144,6 +156,7 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
   // Strictly navigation (including clicker PageDown/PageUp) + undo + fullscreen keyboard controls
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
+      // Clickers send PageDown/PageUp.
       if (e.key === "ArrowRight" || e.key === "PageDown" || e.key === " ") {
         e.preventDefault();
         nextSlide();
@@ -185,8 +198,8 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
       ref={stageRef}
       className="fixed inset-0 z-50 flex h-screen w-screen flex-col overflow-hidden bg-[#F8F9FB] p-4 sm:p-6 md:p-8"
     >
-      <VoiceBridge />
-
+      {/* Voice: inside the stage so its status note stays visible in fullscreen. */}
+      <VoiceBridge roomSpeech={recordRoom ? recorder : null} edits={liveEdits} />
       {/* Full-Screen Live Slide or Summoned Asset */}
       <div className="relative flex flex-1 gap-4 overflow-hidden">
         <div className="relative flex-1 overflow-hidden">

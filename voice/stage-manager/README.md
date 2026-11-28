@@ -72,6 +72,45 @@ tail -f ~/Library/Logs/terminalx-stage-manager.jsonl | jq -c '{event, data}'
 
 It holds real transcripts, so it stays on this Mac (`*.jsonl` is git-ignored).
 
+## Editing slides by voice
+
+"Decklin, change the headline to Retention up 40%", "Decklin, add a bullet: launched in three
+cities", "Decklin, make the title bold", "Decklin, make that number red", "Decklin, center the
+headline", "Decklin, increase the font size", "Decklin, undo", "Decklin, redo". Works in Present and
+Practice (Practice also shows the edit feed and a typed box).
+
+- One engine for spoken and typed edits: Andy's live edit (`src/lib/live-edit/`, `/api/edit-slide`).
+  Needs `TERMINALX26_API_KEY` in `.env` at the repo root; restart `npm run dev` after adding it. The
+  key stays on the Next.js server.
+- The voice server decides what is an edit: it must start with an edit verb **and** say what it
+  edits (headline, title, bullet, stat, text, font, colour, background, box, …, or "it/that/this"),
+  so pitch sentences like "Decklin, make no mistake…" don't trigger edits. Not while a demo plays or
+  another app is in front; one edit even if Chrome and push-to-talk both hear it.
+- Formatting (bold, colour, size, alignment) needs a freeform slide: the first style request on a
+  template slide turns it into one (undo turns it back).
+- "Undo" reverts the last voice edit while you're still on that slide; after you move on it undoes
+  navigation. "Redo" re-applies the last undone edit on the slide on screen.
+- Keep one Decklin tab open: Chrome allows one speech-recognition session at a time.
+
+## Switching to other apps
+
+"Decklin, open the Excel sheet" brings Microsoft Excel (already open with your workbook) to the front;
+"Decklin, back to the slides" (or "open Chrome", "back to the browser", "close Excel") returns to the
+window you were presenting from. The deck flashes "Excel…" at once so you know it heard you. Also Word and
+PowerPoint. While you're in Excel, any slide command ("Decklin, next slide") returns to the deck first.
+
+- Allowlist only (`APPS` in `server.ts`). The server only *focuses* an app (`open -b <bundle id>`) and
+  records which app was in front with `lsappinfo`: no keystrokes, no file paths, no AppleScript, so no
+  macOS permission prompt and nothing a spoken or injected phrase can abuse.
+- Open the workbook before the talk; this brings Excel's front window forward, not a specific file.
+- While Excel is in front, "back to the slides" / "go back to Chrome" work even without "Decklin"
+  (only the way back; the worst a stray phrase can do is bring the deck forward).
+- It never launches an app: if Excel isn't open you'll see "Excel isn't open" instead of its start screen.
+- For the talk: one Chrome window (Present), the Excel window on the same display as the deck, one
+  workbook open. If "back to the slides" isn't heard while Excel is in front, use push-to-talk
+  (hold ⌥⌃), which works from any app; Cmd-Tab also works and is detected.
+- `STAGE_DRY_APPS=1` logs the switch instead of doing it (for tests).
+
 ## Safety
 
 - Voice can only change what's on our deck: tools and the hook accept slide numbers/titles and asset
