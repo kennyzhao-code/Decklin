@@ -7,7 +7,7 @@
 //   normal Podium actions, so undo, the cue log and popups behave as if clicked.
 // - Reports local navigation (keys, clicks) back, so voice always starts from what's on screen.
 // - Wake-word listening (on in Present; L toggles): Chrome transcribes the talk and the server acts
-//   only on speech that says "Jarvis" ("Jarvis, next slide"). VoiceOS 0.1.43 never starts its own
+//   only on speech that starts with "Decklin" ("Decklin, next slide"). VoiceOS 0.1.43 never starts its own
 //   wake-word listener, so this is how no-shortcut control works. VoiceOS push-to-talk still works.
 // Shows nothing unless voice is offline or a command failed (one dim line, bottom-right).
 import { useEffect, useRef, useState } from "react";
@@ -109,7 +109,7 @@ export function VoiceBridge() {
   useEffect(sendSync, [podium.currentSlideIndex, podium.activeAssetId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Wake-word listening (while Present's mic is armed; L toggles): Chrome's speech recognition sends
-  // each finished phrase to the server, which ignores anything without "Jarvis".
+  // each finished phrase to the server, which ignores anything not addressed to "Decklin".
   // Chrome sends this audio to Google for recognition.
   useEffect(() => {
     if (!ambient || !podium.micListening) return;
@@ -136,7 +136,7 @@ export function VoiceBridge() {
     // Chrome ends sessions after silence or about a minute: restart while still on.
     rec.onend = () => { if (active) setTimeout(() => { if (active) try { rec.start(); } catch {} }, Math.min(250 * 2 ** fails, 8000)); };
     try { rec.start(); } catch {}
-    flash("listening for “Jarvis”");
+    flash("listening for “Decklin”");
     return () => { active = false; rec.abort(); };
   }, [ambient, podium.micListening]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -145,7 +145,7 @@ export function VoiceBridge() {
     const onKey = (e: KeyboardEvent) => {
       const tag = document.activeElement?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key.toLowerCase() === "l") setAmbient((on) => { if (on) flash("not listening for “Jarvis”"); return !on; });
+      if (e.key.toLowerCase() === "l") setAmbient((on) => { if (on) flash("not listening for “Decklin”"); return !on; });
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

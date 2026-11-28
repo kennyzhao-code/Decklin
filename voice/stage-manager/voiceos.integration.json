@@ -3,13 +3,13 @@
   "id": "dev.terminalx.stage-manager",
   "version": "0.1.0",
   "name": "Stage Manager",
-  "summary": "Runs your slides, metrics and demo by voice. While the deck is open it hears agent requests and Chrome listens for \"Jarvis\" (via Google).",
+  "summary": "Runs your slides, metrics and demo by voice. While the deck is open it hears agent requests and Chrome listens for \"Decklin\" (via Google).",
   "publisher": { "id": "pub_terminalx", "name": "TerminalX team" },
   "supportedPlatforms": ["darwin"],
   "runtime": { "kind": "local-mcp", "command": "bun", "args": ["server.ts"] },
   "permissions": [{ "kind": "transcript", "scope": "agent" }],
   "hooks": { "transcript": {}, "turnComplete": {} },
-  "asr": { "vocabulary": ["Jarvis", "next slide", "Metrics", "Stage Manager"] },
+  "asr": { "vocabulary": ["Decklin", "next slide", "Metrics", "Stage Manager"] },
   "tools": [
     {
       "name": "next_slide",

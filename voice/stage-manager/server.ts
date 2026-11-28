@@ -11,7 +11,7 @@ const INSTRUCTIONS = `These rules apply only to turns that include a "[Stage Man
 // ---- Transcript hook: fixed commands are handled here, with no model in the loop. ----
 const NUM: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 // Wake words (VoiceOS strips its own in hands-free mode, but push-to-talk and Chrome keep them).
-const LEAD = /^(hey |ok |okay )?(jarvis|podium|voice ?os|voices|stage manager)\b,? ?|^(okay|ok|alright|all right|so|and|now|let's|lets|let us|please|can we|can you|could you|go ahead and) /;
+const LEAD = /^(hey |ok |okay )?(decklin|decklyn|declan|deck lin|voice ?os|voices|stage manager)\b,? ?|^(okay|ok|alright|all right|so|and|now|let's|lets|let us|please|can we|can you|could you|go ahead and) /;
 
 // Mishearings seen in real sessions (fill from the log, not guesses).
 const MISHEARS: Array<[RegExp, string]> = [
@@ -118,11 +118,18 @@ function transcriptHook(p: { transcript?: string }) {
 
 // ---- Wake-word lane: the page's always-on speech recognition hears the whole talk ----
 // VoiceOS 0.1.43 never starts its own wake-word listener, so we do it: only speech containing the
-// wake word counts, and only the words after its last mention ("…our growth. Jarvis, next slide").
-// Everything else is the presenter talking to the room: ignored and not logged. Never calls the agent.
-// Only "Jarvis": "Podium" is the product name and comes up in the pitch itself.
-const WAKE = /\bjarvis\b/i;
-let armedUntil = 0; // a bare "Jarvis" was just heard: the next phrase is the command
+// wake word counts ("…our growth. Decklin, next slide"). Everything else is the presenter talking
+// to the room: ignored and not logged. Never calls the agent.
+// "Decklin" is also the product name, so it comes up in the pitch itself ("With Decklin you never
+// touch the keyboard. Moving on"). Guard: the command must START right after the wake word; later
+// sentences never count. Spellings Chrome may produce for an unfamiliar name are included; the
+// possessive ("Decklin's demo") is not a wake word. Check wake_missing in the log for real mishears.
+const WAKE = /\b(?:decklin|decklyn|declan|deck lin)\b(?!['’]s\b)/i;
+// Applied to the cleaned clause (lead-ins like "let's", "can you" already removed): the first word
+// must be the command word, so "Decklin lets you open any spreadsheet" doesn't flash.
+const STARTS_LIKE_COMMAND = /^(next|previous|back|open|show|pull|bring|close|play|pause|stop|resume|start|jump|skip|go|move|undo|switch|return|look|slide)\b/;
+const FILLER = /^(okay|ok|so|um|uh|alright|all right|please|hey|yeah|right)$/;
+let armedUntil = 0; // a bare "Decklin" was just heard: the next phrase is the command
 let lastAction = { said: "", cmd: "", t: 0, source: "" };
 // Chrome and VoiceOS can both hear one command: act once within 2.5 s. Same words OR same command:
 // words catch "go back" (CLOSE first, then PREV once the asset is gone), the command catches
@@ -153,19 +160,23 @@ function ambient(heard: string) {
   armedUntil = 0;
   if (parts.length < 2 && !armed) {
     // Not addressed to us. Log only phrases that would have been a command with the wake word, so
-    // a misheard "Jarvis" ("Travis, go back") shows up for tuning; ordinary talk is never logged.
+    // a misheard "Decklin" ("Deckland, go back") shows up for tuning; ordinary talk is never logged.
     if (resolve(heard)) log("wake_missing", { heard });
     return;
   }
-  // The words after the last "Jarvis" that has any ("Jarvis, next slide. Thanks Jarvis" still works).
-  // A bare "Jarvis" (Chrome finalised it alone after a pause) arms the next phrase for 4 s.
+  // The words after the last "Decklin" that has any ("Decklin, next slide. Thanks Decklin" works).
+  // A bare "Decklin" (Chrome finalised it alone after a pause) arms the next phrase for 4 s.
   const command = parts.length < 2 ? parts[0] : parts.slice(1).filter(Boolean).pop() ?? "";
   if (!command) { armedUntil = Date.now() + 4000; return; }
-  const cmd = resolve(command) ?? resolvePrefix(command);
+  // Only the opening words count: the whole phrase, its first non-filler clause, or the longest
+  // leading run that is a command. Never a later sentence (see the product-name guard above).
+  const first = command.split(/[,.;!?]+/).map(clean).filter((c) => c && !FILLER.test(c))[0] ?? "";
+  const cmd = matchFixed(clean(command)) ?? (first ? matchFixed(first) ?? resolvePrefix(first) : null) ?? resolvePrefix(command);
   if (!cmd) {
     log("wake_ignored", { heard: command });
-    // The presenter meant this for us: say so quietly on the deck instead of doing nothing.
-    if (command) notifyPage({ type: "error", error: `didn't catch “${command.slice(0, 40)}”`, heard: command });
+    // Looked like a command for us: say so quietly on the deck. Otherwise it was the product name
+    // in a sentence ("this is Decklin, the voice-first way to present"): stay silent.
+    if (STARTS_LIKE_COMMAND.test(first)) notifyPage({ type: "error", error: `didn't catch “${command.slice(0, 40)}”`, heard: command });
     return;
   }
   const why = state.media === "playing" && !allowedDuringDemo(cmd) ? "demo playing"

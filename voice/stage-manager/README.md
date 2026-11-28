@@ -10,7 +10,7 @@ A sample deck you can drive with your voice through VoiceOS. One folder, no depe
 | `deck.json` | The sample deck: slide titles/keywords and the assets (Metrics, Demo) |
 | `deck.html` | The sample deck page (placeholder until the real frontend lands) |
 | `deploy.ts` | Bundles everything into one `server.ts` and copies it into the VoiceOS app folder (see Run it) |
-| `standalone.ts` | Runs the deck server without VoiceOS (keyboard and the Jarvis wake word work) |
+| `standalone.ts` | Runs the deck server without VoiceOS (keyboard and the "Decklin" wake word work) |
 
 ## Run it
 
@@ -24,15 +24,15 @@ A sample deck you can drive with your voice through VoiceOS. One folder, no depe
 2. Open **http://127.0.0.1:4317** in Chrome and make it fullscreen. The deck only shows while
    VoiceOS is running the integration.
 3. Talk, either way:
-   - **Wake word, no keys:** in Decklin's Present mode, just say "Jarvis, next slide",
-     "Jarvis, pull up the metrics". Chrome listens (allow the mic once); only speech containing
-     "Jarvis" counts. L toggles it. VoiceOS 0.1.43 has wake-word code but never starts it, so
+   - **Wake word, no keys:** in Decklin's Present mode, just say "Decklin, next slide",
+     "Decklin, pull up the metrics". Chrome listens (allow the mic once); only a command that
+     starts right after "Decklin" counts, so the product name in normal talk doesn't trigger it. L toggles it. VoiceOS 0.1.43 has wake-word code but never starts it, so
      this lane is ours.
    - **Push-to-talk:** hold ⌥⌃ and say "next slide". Vague requests go to the VoiceOS agent.
 
 After editing any file: `bun deploy.ts`, toggle the app off and on in VoiceOS, then refresh the page.
 
-Without VoiceOS (keyboard and "Jarvis", e.g. for frontend work): `bun standalone.ts`. Don't run it while
+Without VoiceOS (keyboard and "Decklin", e.g. for frontend work): `bun standalone.ts`. Don't run it while
 the VoiceOS integration is on, since both want port 4317.
 
 ## Web app bridge (Decklin)
