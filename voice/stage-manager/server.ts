@@ -16,6 +16,8 @@ const LEAD = /^(hey |ok |okay )?(jarvis|podium|voice ?os|voices|stage manager)\b
 // Mishearings seen in real sessions (fill from the log, not guesses).
 const MISHEARS: Array<[RegExp, string]> = [
   [/\b(pullup|poll up|pole up|pull-up)\b/g, "pull up"],
+  // Chrome often hears "slide" as "line" (live test, 2026-11-28).
+  [/\b(next|previous|last|the) (line|lines|light|side|slice)\b/g, "$1 slide"],
 ];
 
 export function clean(t: string) {
