@@ -134,8 +134,8 @@ export function createBlankDeck(
 export const STARTER_DECKS: PitchDeck[] = [
   {
     id: "starter-product-review",
-    title: "Q4 Product & Metrics Review",
-    occasion: "Investor / Team Sync",
+    title: "Podium — Seed Pitch",
+    occasion: "Investor pitch",
     updatedAt: "2026-11-28",
     sourceFormat: "STUDIO",
     assets: [
@@ -197,89 +197,69 @@ export const STARTER_DECKS: PitchDeck[] = [
         index: 0,
         code: "01",
         section: "OVERVIEW",
-        title: "Q4 Product & Operating Review",
-        subtitle:
-          "Sample workspace deck — edit every slide in Studio or import your own PDF, Markdown, JSON, or image deck.",
+        title: "Podium",
+        subtitle: "The presentation runs itself while you talk to the room.",
         bullets: [
-          "Edit titles, bullets, layouts, and HTML artifacts inline",
-          "Register spreadsheets, demos, or popup browser tabs per deck",
-          "Press Present to arm mic state and run hands-free",
+          "You speak; slides, spreadsheets and demos follow",
+          "Every word in the room is tied to the slide on screen",
+          "You leave with notes and a follow-up email already written",
         ],
-        stats: [
-          { label: "ACTIVE TEAMS", value: "1,240", delta: "+82% QoQ" },
-          { label: "NET RETENTION", value: "131%", delta: "+7 pts" },
-        ],
-        speakerNotes: "Welcome the room, then advance to metrics.",
-        topicKeywords: ["overview", "intro", "opening"],
+        speakerNotes: "Open the pitch. Say you'll cover the problem, the numbers, then the demo.",
+        topicKeywords: ["overview", "intro", "opening", "podium"],
         layout: "cover",
       },
       {
         id: "sr-02",
         index: 1,
         code: "02",
-        section: "METRICS",
-        title: "Retention and margin expanded every quarter.",
-        subtitle:
-          "Say \"I'll now go over our metrics\" in Present Mode to open the bound spreadsheet.",
+        section: "PROBLEM",
+        title: "Presenting ties you to the laptop.",
+        subtitle: "A clicker moves slides. It cannot open a spreadsheet or start a demo.",
         bullets: [
-          "1,240 active teams across self-serve and enterprise",
-          "Onboarding time dropped from 14 minutes to 90 seconds",
-          "79% gross margin following Q4 runtime optimization",
+          "Walking the room means losing control of the screen",
+          "Switching to a sheet or a demo breaks the flow every time",
+          "Afterwards nobody remembers what was asked or promised",
         ],
-        stats: [
-          { label: "GROSS MARGIN", value: "79%", delta: "+11 pts YoY" },
-          { label: "SETUP TIME", value: "90s", delta: "-89%" },
-        ],
-        linkedAssetId: "asset-q4-sheet",
-        speakerNotes: "Open the metrics spreadsheet, walk through rows 1–3, then return to slides.",
-        topicKeywords: ["metrics", "numbers", "retention", "margin"],
-        layout: "metrics-callout",
+        speakerNotes: "Keep it short. The pain is obvious; move to the numbers.",
+        topicKeywords: ["problem", "pain", "clicker"],
+        layout: "thesis",
       },
       {
         id: "sr-03",
         index: 2,
         code: "03",
-        section: "LIVE DEMO",
-        title: "End-to-end workflow walkthrough",
-        subtitle:
-          "Say \"Let's play the demo\" to foreground the bound interactive demo asset.",
+        section: "TRACTION",
+        title: "Retention and margin grew every quarter.",
+        subtitle: 'Say "let me pull up our metrics" to open the sheet on screen.',
         bullets: [
-          "Zero manual window switching between deck and live app",
-          "Supports both in-app iframe overlays and controlled popup tabs",
+          "1,240 active teams, up from 140 in Q1",
+          "Net retention 131%, gross margin 79%",
+          "Setup time down from 14 minutes to 90 seconds",
         ],
-        linkedAssetId: "asset-live-demo",
-        speakerNotes: "Trigger the live demo, then return for Q&A.",
-        topicKeywords: ["demo", "walkthrough", "product"],
-        layout: "thesis",
+        stats: [
+          { label: "ACTIVE TEAMS", value: "1,240", delta: "+82% QoQ" },
+          { label: "NET RETENTION", value: "131%", delta: "+7 pts" },
+        ],
+        linkedAssetId: "asset-q4-sheet",
+        speakerNotes: "Open the metrics sheet, walk the top two rows, then close it.",
+        topicKeywords: ["metrics", "numbers", "retention", "margin", "traction"],
+        layout: "metrics-callout",
       },
       {
         id: "sr-04",
         index: 3,
         code: "04",
-        section: "CUSTOM ARTIFACT",
-        title: "Custom HTML / Component Artifact Slide",
-        subtitle: "Slides can also render custom structured HTML markup directly.",
-        bullets: [],
-        speakerNotes: "Example of an HTML artifact slide authored in Studio.",
-        topicKeywords: ["artifact", "architecture", "diagram"],
-        layout: "html-artifact",
-        htmlSnippet: `<div style="display:grid;grid-template-columns:repeat(3,1fr);border:1px solid currentColor;">
-  <div style="padding:20px;border-right:1px solid currentColor;">
-    <div style="font-family:monospace;font-size:11px;opacity:0.7;">01 // INPUT</div>
-    <div style="font-size:22px;font-weight:700;margin-top:8px;">Natural Speech</div>
-    <p style="font-size:14px;opacity:0.8;margin-top:8px;">Continuous mic stream active only during Present session.</p>
-  </div>
-  <div style="padding:20px;border-right:1px solid currentColor;">
-    <div style="font-family:monospace;font-size:11px;opacity:0.7;">02 // CONTEXT</div>
-    <div style="font-size:22px;font-weight:700;margin-top:8px;">Deck + Asset State</div>
-    <p style="font-size:14px;opacity:0.8;margin-top:8px;">Agent inspects slide index, keywords, and registered URLs.</p>
-  </div>
-  <div style="padding:20px;background:#0047FF;color:#FFFFFF;">
-    <div style="font-family:monospace;font-size:11px;">03 // EXECUTION</div>
-    <div style="font-size:22px;font-weight:700;margin-top:8px;">MCP Stage Tools</div>
-    <p style="font-size:14px;margin-top:8px;">Advances slides, opens spreadsheets, or plays demos.</p>
-  </div>
-</div>`,
+        section: "DEMO",
+        title: "See it run.",
+        subtitle: 'Say "let\'s play the demo" and it starts.',
+        bullets: [
+          "No window switching, no walking back to the laptop",
+          "Ask for anything registered on the deck by name",
+        ],
+        linkedAssetId: "asset-live-demo",
+        speakerNotes: "Play the demo, then take questions from the room.",
+        topicKeywords: ["demo", "walkthrough", "product"],
+        layout: "thesis",
       },
     ],
   },

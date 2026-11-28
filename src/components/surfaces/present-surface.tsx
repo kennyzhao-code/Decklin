@@ -76,7 +76,8 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
   const [elapsed, setElapsed] = useState(0);
   const [utteranceInput, setUtteranceInput] = useState("");
   const [recordRoom, setRecordRoom] = useState(true);
-  const [showTranscript, setShowTranscript] = useState(true);
+  // Debug surface, not a stage surface: recording runs regardless, the panel is opt-in.
+  const [showTranscript, setShowTranscript] = useState(false);
   const [backend, setBackend] = useState<TranscriptBackend>("deepgram");
 
   const slideForStamp = activeDeck.slides[currentSlideIndex] ?? activeDeck.slides[0];

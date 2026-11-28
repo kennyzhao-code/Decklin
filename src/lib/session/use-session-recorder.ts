@@ -58,6 +58,7 @@ export function useSessionRecorder(input: SessionRecorderInput): SessionRecorder
   const firstSpeaker = useRef<number | null>(null);
   const transcriber = useRef<Transcriber | null>(null);
   const session = useRef<SessionRecord | null>(null);
+  const lastText = useRef<{ text: string; at: number }>({ text: "", at: 0 });
 
   useEffect(() => {
     if (!active) return;
@@ -84,6 +85,12 @@ export function useSessionRecorder(input: SessionRecorderInput): SessionRecorder
       onStatus: setStatus,
       onError: setError,
       onFinal: ({ text, speaker }) => {
+        // Chrome re-emits a final on restart and Deepgram can repeat a short
+        // phrase across segments; the same words twice in a row are never real.
+        const now = Date.now();
+        if (text === lastText.current.text && now - lastText.current.at < 4000) return;
+        lastText.current = { text, at: now };
+
         // Speaker numbers are arbitrary; whoever talks first is taken to be the
         // presenter. A guess, surfaced as one in the UI.
         if (speaker !== null && firstSpeaker.current === null) firstSpeaker.current = speaker;

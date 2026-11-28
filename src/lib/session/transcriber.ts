@@ -46,7 +46,10 @@ class DeepgramTranscriber implements Transcriber {
     if (!res.ok) throw new Error(`Deepgram token request failed: ${await res.text()}`);
     const { access_token } = (await res.json()) as { access_token: string };
 
-    this.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    // Browser DSP, not Deepgram's: suppress keyboard noise and room echo at the source.
+    this.stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
 
     const params = new URLSearchParams({
       model: "nova-3",
@@ -55,7 +58,11 @@ class DeepgramTranscriber implements Transcriber {
       punctuate: "true",
       diarize: "true",
       interim_results: "false",
-      endpointing: "400",
+      // A presenter pauses mid-sentence for effect. Short endpointing chops those
+      // pauses into separate fragments, which reads as broken transcription.
+      endpointing: "1200",
+      numerals: "true",
+      filler_words: "false",
     });
     // Browsers cannot set an Authorization header on a WebSocket; Deepgram accepts
     // the token as a subprotocol instead.
