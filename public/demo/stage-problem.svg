@@ -37,7 +37,7 @@
   <!-- The walk back: dashed path from the presenter to the laptop -->
   <path d="M858 404 C 690 420, 420 420, 262 398" fill="none" stroke="#0047FF" stroke-width="4" stroke-dasharray="2 14" stroke-linecap="round"/>
   <path d="M276 388 L258 397 L274 410" fill="none" stroke="#0047FF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-  <rect x="380" y="389" width="360" height="40" rx="20" fill="#FFFFFF" stroke="#0047FF" stroke-width="2"/>
+  <rect x="360" y="389" width="400" height="40" rx="20" fill="#FFFFFF" stroke="#0047FF" stroke-width="2"/>
 
   <!-- Presenter -->
   <rect x="874" y="300" width="20" height="80" rx="10" fill="#111827"/>
