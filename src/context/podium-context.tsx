@@ -9,7 +9,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { DECKLIN_PITCH_DECK } from "@/lib/decklin-pitch";
+import { DECKLIN_PITCH_DECK, DECKLIN_PITCH_REVISION } from "@/lib/decklin-pitch";
 import {
   CueTranscriptEntry,
   PitchAsset,
@@ -24,6 +24,7 @@ import {
 const STORAGE_KEY = "decklin.workspace.decks.v1";
 const EXAMPLE_SEEDED_KEY = "decklin.example-deck.seeded.v1";
 const PITCH_SEEDED_KEY = "decklin.pitch-deck.seeded.v2"; // v1 could be set without the deck being saved
+const PITCH_REVISION_KEY = "decklin.pitch-deck.revision";
 
 interface UndoSnapshot {
   slideIndex: number;
@@ -140,6 +141,11 @@ export function PodiumProvider({ children }: { children: React.ReactNode }) {
           if (!window.localStorage.getItem(PITCH_SEEDED_KEY)) {
             if (!next.some((d) => d.id === DECKLIN_PITCH_DECK.id)) next = [DECKLIN_PITCH_DECK, ...next];
             window.localStorage.setItem(PITCH_SEEDED_KEY, "1");
+          }
+          // A newer version of that deck in code replaces the saved copy (see DECKLIN_PITCH_REVISION).
+          if (Number(window.localStorage.getItem(PITCH_REVISION_KEY) ?? 0) < DECKLIN_PITCH_REVISION) {
+            next = next.map((d) => (d.id === DECKLIN_PITCH_DECK.id ? DECKLIN_PITCH_DECK : d));
+            window.localStorage.setItem(PITCH_REVISION_KEY, String(DECKLIN_PITCH_REVISION));
           }
           // Save the seeded list right away: React runs this effect twice in development, and the
           // second run must see the added decks, not the old list with the "seeded" flags set.
