@@ -19,7 +19,7 @@ import {
   reindexSlides,
 } from "@/lib/pitch-data";
 
-const STORAGE_KEY = "podium.workspace.decks.v1";
+const STORAGE_KEY = "decklin.workspace.decks.v1";
 
 interface UndoSnapshot {
   slideIndex: number;
@@ -530,7 +530,7 @@ export function PodiumProvider({ children }: { children: React.ReactNode }) {
       if (found.openBehavior === "popup" && typeof window !== "undefined") {
         const win = window.open(
           found.url,
-          "podium_stage_asset",
+          "decklin_stage_asset",
           "width=1180,height=780,menubar=no,toolbar=no,location=yes,status=no"
         );
         popupRef.current = win;
@@ -693,10 +693,10 @@ export function PodiumProvider({ children }: { children: React.ReactNode }) {
     [activeDeck.assets, activeDeck.slides, closeAsset, goToSlide, nextSlide, openAsset, playDemo, prevSlide, undoLastAction]
   );
 
-  // Expose window.__PODIUM_MCP__ so VoiceOS / WebSocket client can call stage tools directly
+  // Expose window.__DECKLIN_MCP__ so VoiceOS / WebSocket client can call stage tools directly
   useEffect(() => {
     if (typeof window === "undefined") return;
-    (window as unknown as Record<string, unknown>).__PODIUM_MCP__ = {
+    (window as unknown as Record<string, unknown>).__DECKLIN_MCP__ = {
       next_slide: () => nextSlide("VoiceOS: next_slide"),
       prev_slide: () => prevSlide("VoiceOS: prev_slide"),
       go_to_slide: (target: number | string) => goToSlide(target, `VoiceOS: go_to_slide(${target})`),
