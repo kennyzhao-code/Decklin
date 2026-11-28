@@ -280,6 +280,9 @@ function ambient(heard: string) {
   // leading run that is a command. Never a later sentence (see the product-name guard above).
   const first = command.split(/[,.;!?]+/).map(clean).filter((c) => c && !FILLER.test(c))[0] ?? "";
   let cmd = matchFixed(clean(command)) ?? (first ? matchFixed(first) ?? resolvePrefix(first) : null) ?? resolvePrefix(command);
+  // One garbled word before the command (live test: "Decklin, Goshen next slide"): retry without it.
+  const rest = clean(command).split(" ").slice(1).join(" ");
+  if (!cmd && rest) cmd = matchFixed(rest) ?? resolvePrefix(rest);
   // In another app, "Decklin" + anything naming the deck's side means go back (live test: Chrome
   // turned "go back to Chrome" into "go Chrome").
   if (!cmd && away && /\b(chrome|browser|slides?|deck|presentation)\b/.test(clean(command))) cmd = { type: "RETURN" };
