@@ -40,11 +40,16 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
 
   const [isFullscreen, setIsFullscreen] = useState(false);
 
-  // Sync deck, arm mic strictly for the live presentation, and attempt native fullscreen
+  // Select the deck from the URL (re-runs when saved decks load or change).
   useEffect(() => {
     if (deckId && decks.some((d) => d.id === deckId)) {
       setActiveDeckId(deckId);
     }
+  }, [deckId, decks, setActiveDeckId]);
+
+  // Arm mic strictly for the live presentation and attempt native fullscreen: once per visit, not
+  // on every deck change (a voice edit changes the deck and used to drop fullscreen and the mic).
+  useEffect(() => {
     setMicListening(true);
 
     const el = stageRef.current;
@@ -66,7 +71,7 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
         document.exitFullscreen().catch(() => {});
       }
     };
-  }, [deckId, decks, setActiveDeckId, setMicListening]);
+  }, [setMicListening]);
 
   const exitPresentation = () => {
     closeAsset();

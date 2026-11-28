@@ -77,11 +77,15 @@ export function PracticeSurface({ deckId }: PracticeSurfaceProps) {
     if (deckId && decks.some((d) => d.id === deckId)) {
       setActiveDeckId(deckId);
     }
+  }, [deckId, decks, setActiveDeckId]);
+
+  // Arm the mic once per visit, not on every deck change (a voice edit changes the deck).
+  useEffect(() => {
     setMicListening(true);
     return () => {
       setMicListening(false);
     };
-  }, [deckId, decks, setActiveDeckId, setMicListening]);
+  }, [setMicListening]);
 
   useEffect(() => {
     const id = setInterval(() => setElapsed((s) => s + 1), 1000);

@@ -230,6 +230,8 @@ export function startStage(attempt = 0) {
             if (msg.type === "heard") return onHeard(clip(msg.text, 4000).slice(-300));
             if (msg.type === "visibility") return onVisibility(msg.hidden === true);
             if (msg.type === "edited") return onEdited(Math.max(0, Number(msg.undoable) || 0));
+            // The page's speech recognizer life-cycle (started / start_failed / error), for diagnosis.
+            if (msg.type === "listen") return log("listen", { event: clip(msg.event, 20), detail: clip(msg.detail, 80) });
             if (msg.type === "cmd") dispatch(msg.cmd as Cmd, "keyboard");
           } catch (e) {
             ws.send(JSON.stringify({ type: "error", error: (e as Error).message }));

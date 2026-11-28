@@ -25,6 +25,7 @@ type SpeechRec = {
   onresult: ((e: { resultIndex: number; results: ArrayLike<{ isFinal: boolean } & ArrayLike<{ transcript: string }>> }) => void) | null;
   onerror: ((e: { error: string }) => void) | null;
   onend: (() => void) | null;
+  onstart: (() => void) | null;
   start: () => void;
   abort: () => void;
 };
@@ -191,10 +192,22 @@ export function VoiceBridge() {
     if (!Recognition) { flash("wake word needs Chrome"); setAmbient(false); return; }
     let active = true;
     let fails = 0; // consecutive sessions that ended in an error: back off restarts
+    // Report what Chrome's recognizer does to the voice server log (the only way to see it remotely).
+    const report = (event: string, detail = "") => send({ type: "listen", event, detail });
+    // start() throws if Chrome hasn't released the previous session yet (the mic is re-armed quickly
+    // when decks load): retry instead of silently never listening.
+    const begin = (attempt = 0) => {
+      if (!active) return;
+      try { rec.start(); } catch (err) {
+        report("start_failed", String(err).slice(0, 80));
+        if (attempt < 10) setTimeout(() => begin(attempt + 1), 300);
+      }
+    };
     const rec = new Recognition();
     rec.continuous = true;
     rec.interimResults = false;
     rec.lang = "en-US";
+    rec.onstart = () => report("started");
     rec.onresult = (e) => {
       fails = 0;
       for (let i = e.resultIndex; i < e.results.length; i++) {
@@ -202,6 +215,7 @@ export function VoiceBridge() {
       }
     };
     rec.onerror = (e) => {
+      if (e.error !== "no-speech" && e.error !== "aborted") report("error", e.error);
       if (e.error === "not-allowed" || e.error === "service-not-allowed") { active = false; setAmbient(false); flash("microphone blocked"); }
       else if (e.error === "network") { fails++; flash("wake word needs internet"); }
       else if (e.error === "audio-capture") { fails++; flash("no microphone"); }
@@ -211,10 +225,10 @@ export function VoiceBridge() {
     // Excel), so only the error backoff uses one.
     rec.onend = () => {
       if (!active) return;
-      if (fails === 0) { try { rec.start(); } catch {} return; }
-      setTimeout(() => { if (active) try { rec.start(); } catch {} }, Math.min(250 * 2 ** fails, 8000));
+      if (fails === 0) return begin();
+      setTimeout(() => begin(), Math.min(250 * 2 ** fails, 8000));
     };
-    try { rec.start(); } catch {}
+    begin();
     flash("listening for “Decklin”");
     return () => { active = false; rec.abort(); };
   }, [ambient, podium.micListening]); // eslint-disable-line react-hooks/exhaustive-deps
