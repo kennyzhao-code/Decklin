@@ -92,6 +92,11 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
     router.push(`/studio/${activeDeck.id}`);
   };
 
+  // Voice can open an asset while the grid or 3D view is up: show it.
+  useEffect(() => {
+    if (activeAssetId) setViewMode("slide");
+  }, [activeAssetId]);
+
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (
@@ -100,10 +105,11 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
       ) {
         return;
       }
-      if (e.key === "ArrowRight" || e.key === " ") {
+      // Clickers send PageDown/PageUp.
+      if (e.key === "ArrowRight" || e.key === "PageDown" || e.key === " ") {
         e.preventDefault();
         nextSlide();
-      } else if (e.key === "ArrowLeft") {
+      } else if (e.key === "ArrowLeft" || e.key === "PageUp") {
         e.preventDefault();
         prevSlide();
       } else if (e.key === "Escape") {
@@ -112,9 +118,9 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
           closeAsset();
         } else if (viewMode !== "slide") {
           setViewMode("slide");
-        } else {
-          endSession();
         }
+        // Esc never ends the session: voice may have just closed the asset, and a second Esc in
+        // front of the room would drop the presenter into the editor. Use End Session instead.
       } else if (e.key.toLowerCase() === "z" && canUndo) {
         e.preventDefault();
         undoLastAction();

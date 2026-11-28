@@ -10,7 +10,8 @@ const INSTRUCTIONS = `These rules apply only to turns that include a "[Stage Man
 
 // ---- Transcript hook: fixed commands are handled here, with no model in the loop. ----
 const NUM: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
-const LEAD = /^(hey |ok |okay )?(voice ?os|voices|stage manager)\b,? ?|^(okay|ok|alright|all right|so|and|now|let's|lets|let us|please|can we|can you|could you|go ahead and) /;
+// Wake words (VoiceOS strips its own in hands-free mode, but push-to-talk and Chrome keep them).
+const LEAD = /^(hey |ok |okay )?(jarvis|podium|voice ?os|voices|stage manager)\b,? ?|^(okay|ok|alright|all right|so|and|now|let's|lets|let us|please|can we|can you|could you|go ahead and) /;
 
 // Mishearings seen in real sessions (fill from the log, not guesses).
 const MISHEARS: Array<[RegExp, string]> = [
@@ -63,7 +64,8 @@ function context() {
     "[Stage Manager: live presentation in progress]",
     `On screen: slide ${sm.slide} of ${sm.total}, "${sm.title}". Asset open: ${sm.asset ?? "none"}. Demo: ${sm.media}.`,
     `Slides: ${deck.slides.map((s, i) => `${i + 1} ${s.title}`).join(" · ")}`,
-    `Assets: ${deck.assets.map((a) => `${a.name} (also: ${a.aliases.join(", ")})`).join(" · ")}`,
+    // At most 3 aliases each: deck text can come from an imported deck, so keep what reaches the agent small.
+    `Assets: ${deck.assets.map((a) => `${a.name} (also: ${a.aliases.slice(0, 3).join(", ")})`).join(" · ")}`,
     `The speaker is presenting to a room. If they are asking to change what is on screen, call exactly one Stage Manager tool now, using the names above. "Back to the presentation" means close_asset. If it is not a request about the screen, do nothing and say nothing.`,
   ].join("\n");
 }
@@ -85,10 +87,10 @@ function transcriptHook(p: { transcript?: string }) {
   // Handled with no responseText and no view = VoiceOS says nothing and shows nothing (suppressResponse).
   // The screen change is the answer; a failure flashes on the deck instead of being spoken.
   if (cmd) {
-    if (isDuplicate(cmd, "hook")) return { decision: "handled" }; // the ambient lane already did it
+    if (isDuplicate(cmd, heard, "hook")) return { decision: "handled" }; // the ambient lane already did it
     try {
       dispatch(cmd, "hook", heard);
-      remember(cmd, "hook");
+      remember(cmd, heard, "hook");
     } catch (e) {
       notifyPage({ type: "error", error: (e as Error).message, heard });
     }
@@ -104,12 +106,17 @@ function transcriptHook(p: { transcript?: string }) {
 // ---- Ambient lane: the page's always-on speech recognition hears the whole talk ----
 // Much stricter than the hook, which only hears deliberate push-to-talk turns: never calls the
 // agent, whole phrase or last clause only, no bare words, state checks, cooldown, silent failures.
-let lastAction = { key: "", t: 0, source: "" };
+let lastAction = { said: "", cmd: "", t: 0, source: "" };
 let lastAmbient = 0;
-// Chrome and VoiceOS can both hear one "next slide": do the same action only once within 2.5 s.
-const isDuplicate = (cmd: Cmd, source: string) =>
-  lastAction.key === JSON.stringify(cmd) && lastAction.source !== source && Date.now() - lastAction.t < 2500;
-const remember = (cmd: Cmd, source: string) => { lastAction = { key: JSON.stringify(cmd), t: Date.now(), source }; };
+// Chrome and VoiceOS can both hear one command: act once within 2.5 s. Same words OR same command:
+// words catch "go back" (CLOSE first, then PREV once the asset is gone), the command catches
+// "…our growth, next slide" vs "next slide".
+const isDuplicate = (cmd: Cmd, heard: string, source: string) =>
+  lastAction.source !== source && Date.now() - lastAction.t < 2500 &&
+  (lastAction.said === clean(heard) || lastAction.cmd === JSON.stringify(cmd));
+const remember = (cmd: Cmd, heard: string, source: string) => {
+  lastAction = { said: clean(heard), cmd: JSON.stringify(cmd), t: Date.now(), source };
+};
 
 // Rules for speech that wasn't addressed to us: "Next, I want to cover pricing", "and that's it",
 // "our go-to-market plan", "we'll continue to grow" must not change the screen.
@@ -134,10 +141,10 @@ function ambient(heard: string) {
   }
   if (!cmd) return log("ambient_ignored", { heard });
   const why = state.media === "playing" && !(cmd.type === "CLOSE" || cmd.type === "UNDO" || (cmd.type === "MEDIA" && cmd.action === "pause"))
-    ? "demo playing" : Date.now() - lastAmbient < 1500 ? "cooldown" : isDuplicate(cmd, "ambient") ? "duplicate" : null;
+    ? "demo playing" : Date.now() - lastAmbient < 1500 ? "cooldown" : isDuplicate(cmd, heard, "ambient") ? "duplicate" : null;
   if (why) return log("ambient_blocked", { heard, why });
   lastAmbient = Date.now();
-  remember(cmd, "ambient");
+  remember(cmd, heard, "ambient");
   try { dispatch(cmd, "ambient", heard); } catch (e) { log("ambient_failed", { heard, error: String(e) }); }
 }
 setOnHeard(ambient);

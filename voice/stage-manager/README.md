@@ -23,7 +23,8 @@ A sample deck you can drive with your voice through VoiceOS. One folder, no depe
    (Install this one, not `voice/probe` as well: two transcript hooks would both run.)
 2. Open **http://127.0.0.1:4317** in Chrome and make it fullscreen. The deck only shows while
    VoiceOS is running the integration.
-3. Talk to the VoiceOS agent (push-to-talk, or double-tap for hands-free + "VoiceOS, …").
+3. Talk: hold ⌥⌃ (push-to-talk), or set a wake word (VoiceOS Settings → Wake words, e.g. `jarvis`),
+   double-tap ⌥⌃ once for hands-free, then "Jarvis, next slide", "Jarvis, pull up the metrics".
 
 After editing any file: `bun deploy.ts`, toggle the app off and on in VoiceOS, then refresh the page.
 
@@ -68,11 +69,16 @@ It holds real transcripts, so it stays on this Mac (`*.jsonl` is git-ignored).
 
 ## Safety
 
-- Tools accept only the slide numbers/titles and asset names in `deck.json`. No URLs, paths or shell.
-- Only our own page (origin `127.0.0.1:4317`) can connect to the deck socket, and the server binds to localhost.
-  (A local program can fake the origin; the most it could do is change slides.)
-- Nothing leaves the machine except what VoiceOS's agent already sees. The agent gets slide titles and asset
-  names (our own `deck.json`), never slide bodies or page content. If decks are ever imported, cap and strip
-  titles first, since they would become a prompt-injection channel.
+- Voice can only change what's on our deck: tools and the hook accept slide numbers/titles and asset
+  names from the active deck (Podium's, via `hello`, or `deck.json`). No URLs, paths or shell.
+- The deck socket accepts our own page, Podium on `localhost:3000`, and `STAGE_ORIGINS`; it binds to
+  localhost. Anything served on port 3000 while VoiceOS runs can move slides. A local program can
+  fake the origin; the most it can do is the same.
+- Deck text reaching the agent is capped and flattened (titles 80 chars, 3 aliases per asset in the
+  agent's context). Only present decks you trust: an imported deck's titles become agent input.
+- Audio: VoiceOS streams the mic to its own speech provider. Optional always-on listening (L in
+  Podium) uses Chrome's recognition, which sends audio to Google.
 - When the deck page is closed, the hook does nothing, nothing is logged, and VoiceOS behaves as normal.
   **Close the deck tab when the talk ends**: while it's open, short words like "pause" or "next" belong to the deck.
+- For the pitch: use overlay assets (Chrome blocks popups opened by voice), and run Podium as a
+  production build (`npm run build && npm start`) so no dev overlay can cover the slides.
