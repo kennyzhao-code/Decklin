@@ -64,7 +64,8 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
         seen.add(key);
         return true;
       })
-      .slice(0, 100);
+      // Deepgram allows 500 tokens of keyterms and suggests 20-50 terms; full slide titles add up.
+      .slice(0, 40);
   }, [activeDeck]);
 
   const slideForStamp = activeDeck.slides[currentSlideIndex] ?? activeDeck.slides[0];

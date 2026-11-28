@@ -34,7 +34,7 @@ type ServerMessage = { type: string; state?: StageState; cmd?: { type: string } 
 type EditUndo = { deckId: string; slideId: string; before: Partial<PitchSlide> };
 
 /** Present's room recorder (Deepgram, or Chrome speech as its fallback): when it runs, it owns the mic. */
-export type RoomSpeech = { utterances: { id: string; text: string }[]; status: string; backend: string };
+export type RoomSpeech = { utterances: { id: string; text: string }[]; status: string; backend: string; error?: string | null };
 
 export function VoiceBridge({ roomSpeech = null }: { roomSpeech?: RoomSpeech | null }) {
   const podium = usePodium();
@@ -194,13 +194,18 @@ export function VoiceBridge({ roomSpeech = null }: { roomSpeech?: RoomSpeech | n
   const useRoom = roomSpeech !== null && !(roomSpeech.status === "failed" && roomSpeech.backend === "webspeech");
   const forwarded = useRef(new Set<string>());
   useEffect(() => {
-    if (!useRoom || !roomSpeech) return;
+    if (!roomSpeech) return;
     for (const u of roomSpeech.utterances) {
       if (forwarded.current.has(u.id)) continue;
-      forwarded.current.add(u.id);
-      if (ambient && podium.micListening) send({ type: "heard", text: u.text });
+      forwarded.current.add(u.id); // even when not sent, so nothing is replayed later
+      if (useRoom && ambient && podium.micListening) send({ type: "heard", text: u.text });
     }
   }, [roomSpeech?.utterances]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!useRoom || !roomSpeech?.error || roomSpeech.backend !== "webspeech") return;
+    send({ type: "listen", event: "room_error", detail: roomSpeech.error });
+    flash(/network/.test(roomSpeech.error) ? "wake word needs internet" : roomSpeech.error.slice(0, 60));
+  }, [roomSpeech?.error]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!roomSpeech) return;
     send({ type: "listen", event: `room_${roomSpeech.status}`, detail: roomSpeech.backend });

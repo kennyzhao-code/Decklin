@@ -18,6 +18,9 @@ const MISHEARS: Array<[RegExp, string]> = [
   [/\b(pullup|poll up|pole up|pull-up)\b/g, "pull up"],
   // Chrome often hears "slide" as "line" (live test, 2026-11-28).
   [/\b(next|previous|last|the) (line|lines|light|side|slice)\b/g, "$1 slide"],
+  // Deepgram (numerals/smart_format) writes digits where Chrome writes words.
+  [/\b1st\b/g, "first"],
+  [/\b(next|back|go back) 1\b/g, "$1 one"],
 ];
 
 export function clean(t: string) {
