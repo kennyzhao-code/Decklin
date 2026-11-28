@@ -19,7 +19,7 @@ import {
   reindexSlides,
 } from "@/lib/pitch-data";
 
-const STORAGE_KEY = "podium.workspace.decks.v1";
+const STORAGE_KEY = "decklin.workspace.decks.v1";
 
 interface UndoSnapshot {
   slideIndex: number;
@@ -74,11 +74,8 @@ interface PodiumContextValue {
   addAsset: (deckId: string, asset: Omit<PitchAsset, "id">) => void;
   updateAsset: (deckId: string, assetId: string, patch: Partial<PitchAsset>) => void;
   removeAsset: (deckId: string, assetId: string) => void;
-  // Three.js animation triggers
+  // Three.js upload animation trigger
   uploadSignal: number;
-  routeTransitionKey: number;
-  bumpRouteTransition: (label?: string) => void;
-  routeTransitionLabel: string;
   // Live Present Mode & MCP Stage Tools
   micListening: boolean;
   setMicListening: (armed: boolean) => void;
@@ -95,7 +92,7 @@ interface PodiumContextValue {
   undoLastAction: () => void;
   canUndo: boolean;
   getStateSnapshot: () => StageStatePayload;
-  interpretNaturalUtterance: (utterance: string) => void;
+  interpretNaturalUtterance: (utterance: string, options?: { allowEdits?: boolean }) => void;
   transcriptLog: CueTranscriptEntry[];
   lastCue: CueTranscriptEntry | null;
 }
@@ -115,8 +112,6 @@ export function PodiumProvider({ children }: { children: React.ReactNode }) {
   const [demoPlaying, setDemoPlaying] = useState<boolean>(false);
   const [micListening, setMicListening] = useState<boolean>(false);
   const [uploadSignal, setUploadSignal] = useState<number>(0);
-  const [routeTransitionKey, setRouteTransitionKey] = useState<number>(0);
-  const [routeTransitionLabel, setRouteTransitionLabel] = useState<string>("STUDIO");
   const [undoStack, setUndoStack] = useState<UndoSnapshot[]>([]);
   const [popupWindowOpen, setPopupWindowOpen] = useState<boolean>(false);
   const popupRef = useRef<Window | null>(null);
@@ -161,11 +156,6 @@ export function PodiumProvider({ children }: { children: React.ReactNode }) {
     setActiveAssetId(null);
     setDemoPlaying(false);
     setUndoStack([]);
-  }, []);
-
-  const bumpRouteTransition = useCallback((label = "WORKSPACE") => {
-    setRouteTransitionLabel(label);
-    setRouteTransitionKey((k) => k + 1);
   }, []);
 
   const appendCue = useCallback(
@@ -519,6 +509,9 @@ export function PodiumProvider({ children }: { children: React.ReactNode }) {
       );
 
       const found =
+        // Exact id first: voice passes ids, and the loose match below can pick an earlier asset
+        // whose alias happens to be a substring of the id.
+        activeDeck.assets.find((a) => a.id === keyOrAliasOrId) ??
         activeDeck.assets.find(
           (a) =>
             a.id.toLowerCase() === q ||
@@ -537,7 +530,7 @@ export function PodiumProvider({ children }: { children: React.ReactNode }) {
       if (found.openBehavior === "popup" && typeof window !== "undefined") {
         const win = window.open(
           found.url,
-          "podium_stage_asset",
+          "decklin_stage_asset",
           "width=1180,height=780,menubar=no,toolbar=no,location=yes,status=no"
         );
         popupRef.current = win;
@@ -640,10 +633,55 @@ export function PodiumProvider({ children }: { children: React.ReactNode }) {
   }, [activeAssetId, activeDeck, currentSlideIndex, micListening]);
 
   const interpretNaturalUtterance = useCallback(
-    (utterance: string) => {
+    (utterance: string, options?: { allowEdits?: boolean }) => {
       const q = utterance.trim();
       if (!q) return;
       const lower = q.toLowerCase();
+      const allowEdits = options?.allowEdits ?? false;
+
+      // Practice Mode live AI/voice editing commands (locked out in Present Mode)
+      if (allowEdits) {
+        const currentSlide = activeDeck.slides[currentSlideIndex];
+        if (currentSlide) {
+          const titleMatch = q.match(/^(?:change|set|update)\s+(?:title|headline)\s+(?:to\s+)?(.+)$/i);
+          if (titleMatch) {
+            updateSlide(activeDeck.id, currentSlide.id, { title: titleMatch[1].trim() });
+            appendCue(q, `edit_slide.title("${titleMatch[1].trim()}")`, false);
+            return;
+          }
+
+          const subtitleMatch = q.match(/^(?:change|set|update)\s+subtitle\s+(?:to\s+)?(.+)$/i);
+          if (subtitleMatch) {
+            updateSlide(activeDeck.id, currentSlide.id, { subtitle: subtitleMatch[1].trim() });
+            appendCue(q, `edit_slide.subtitle("${subtitleMatch[1].trim()}")`, false);
+            return;
+          }
+
+          const addBulletMatch = q.match(/^add\s+(?:bullet|point)\s+(.+)$/i);
+          if (addBulletMatch) {
+            updateSlide(activeDeck.id, currentSlide.id, {
+              bullets: [...currentSlide.bullets, addBulletMatch[1].trim()],
+            });
+            appendCue(q, `edit_slide.add_bullet("${addBulletMatch[1].trim()}")`, false);
+            return;
+          }
+
+          if (lower === "remove last bullet" || lower === "delete last bullet") {
+            updateSlide(activeDeck.id, currentSlide.id, {
+              bullets: currentSlide.bullets.slice(0, -1),
+            });
+            appendCue(q, "edit_slide.remove_last_bullet()", false);
+            return;
+          }
+
+          const noteMatch = q.match(/^(?:add|set|update)\s+(?:speaker\s+)?notes?\s+(?:to\s+)?(.+)$/i);
+          if (noteMatch) {
+            updateSlide(activeDeck.id, currentSlide.id, { speakerNotes: noteMatch[1].trim() });
+            appendCue(q, "edit_slide.speaker_notes()", false);
+            return;
+          }
+        }
+      }
 
       if (lower === "undo" || lower.includes("undo that")) {
         undoLastAction();
@@ -697,13 +735,13 @@ export function PodiumProvider({ children }: { children: React.ReactNode }) {
       }
       nextSlide(q);
     },
-    [activeDeck.assets, activeDeck.slides, closeAsset, goToSlide, nextSlide, openAsset, playDemo, prevSlide, undoLastAction]
+    [activeDeck.assets, activeDeck.id, activeDeck.slides, appendCue, closeAsset, currentSlideIndex, goToSlide, nextSlide, openAsset, playDemo, prevSlide, undoLastAction, updateSlide]
   );
 
-  // Expose window.__PODIUM_MCP__ so VoiceOS / WebSocket client can call stage tools directly
+  // Expose window.__DECKLIN_MCP__ so VoiceOS / WebSocket client can call stage tools directly
   useEffect(() => {
     if (typeof window === "undefined") return;
-    (window as unknown as Record<string, unknown>).__PODIUM_MCP__ = {
+    (window as unknown as Record<string, unknown>).__DECKLIN_MCP__ = {
       next_slide: () => nextSlide("VoiceOS: next_slide"),
       prev_slide: () => prevSlide("VoiceOS: prev_slide"),
       go_to_slide: (target: number | string) => goToSlide(target, `VoiceOS: go_to_slide(${target})`),
@@ -749,9 +787,6 @@ export function PodiumProvider({ children }: { children: React.ReactNode }) {
         updateAsset,
         removeAsset,
         uploadSignal,
-        routeTransitionKey,
-        bumpRouteTransition,
-        routeTransitionLabel,
         micListening,
         setMicListening,
         activeAssetId,

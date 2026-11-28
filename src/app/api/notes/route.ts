@@ -26,10 +26,10 @@ Return ONLY JSON matching this shape, no prose, no markdown fence:
 Rules: quote nothing that was not said. Leave an array empty rather than inventing entries. Keep every string under 200 characters except the email body. Skip slides where nothing of substance was said.`;
 
 export async function POST(request: Request) {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
+  const apiKey = process.env.TERMINALX26_API_KEY;
   if (!apiKey) {
     return NextResponse.json(
-      { error: "ANTHROPIC_API_KEY is not set. Add it to .env.local and restart the dev server." },
+      { error: "TERMINALX26_API_KEY is not set on the server. Add it to .env and restart." },
       { status: 503 },
     );
   }

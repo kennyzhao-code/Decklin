@@ -30,9 +30,10 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# local env files
-.env*.local
+# env files hold API keys: never commit them (this repo is public)
 .env
+.env.*
+!.env.example
 
 # vercel
 .vercel

@@ -4,9 +4,12 @@ import type { ServerWebSocket } from "bun";
 import { appendFileSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname } from "node:path";
-import deck from "./deck.json";
+import defaultDeck from "./deck.json";
+// Imported (not read from disk) so deploy.ts can bundle everything into one server.ts:
+// VoiceOS only keeps a fixed set of file names when it copies an app folder.
+import deckHtml from "./deck.html" with { type: "text" };
 
-export const PORT = 4317;
+export const PORT = Number(process.env.STAGE_PORT ?? 4317);
 export const URL_ = `http://127.0.0.1:${PORT}`;
 const LOG = process.env.STAGE_LOG ?? `${homedir()}/Library/Logs/terminalx-stage-manager.jsonl`;
 mkdirSync(dirname(LOG), { recursive: true });
@@ -25,18 +28,57 @@ export type Cmd =
 
 type Media = "idle" | "playing" | "paused";
 type State = { slide: number; asset: string | null; media: Media };
+type Deck = {
+  slides: Array<{ title: string; keywords: string[]; subtitle?: string; bullets?: string[] }>;
+  assets: Array<{ id: string; name: string; kind: string; aliases: string[] }>;
+};
+// The deck in use: deck.json until the web app sends its own in a `hello` (see setDeck).
+export const deck: Deck = { slides: [...defaultDeck.slides], assets: [...defaultDeck.assets] };
 export const state: State = { slide: 0, asset: null, media: "idle" };
 const history: State[] = [];
+
+// Deck text from the page reaches the agent (hook context, tool results), so cap and flatten it.
+const clip = (v: unknown, n: number) => String(v ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
+const list = (v: unknown, max: number, n: number) => (Array.isArray(v) ? v : []).slice(0, max).map((x) => clip(x, n)).filter(Boolean);
+
+export function setDeck(input: any) {
+  const slides = (Array.isArray(input?.slides) ? input.slides : []).slice(0, 60)
+    .map((s: any) => ({ title: clip(s?.title, 80) || "Untitled", keywords: list(s?.keywords, 10, 40) }));
+  const assets = (Array.isArray(input?.assets) ? input.assets : []).slice(0, 30)
+    .map((a: any) => ({ id: clip(a?.id, 64), name: clip(a?.name, 60), kind: clip(a?.kind, 20), aliases: list(a?.aliases, 10, 40) }))
+    .filter((a: { id: string; name: string }) => /^[\w-]+$/.test(a.id) && a.name);
+  if (!slides.length) throw new Error("The deck has no slides.");
+  deck.slides = slides;
+  deck.assets = assets;
+  state.slide = Math.min(state.slide, slides.length - 1);
+  if (state.asset && !assets.some((a: { id: string }) => a.id === state.asset)) { state.asset = null; state.media = "idle"; }
+  history.length = 0;
+  log("deck_loaded", { slides: slides.length, assets: assets.length });
+}
+
+// The page moved on its own (keyboard, mouse, its own undo): adopt its state so voice commands
+// start from what the room actually sees. Invalid fields keep the current value.
+function syncFromPage(s: any) {
+  const slide = Number.isInteger(s?.slide) && s.slide >= 0 && s.slide < deck.slides.length ? s.slide : state.slide;
+  const asset = s?.asset === null ? null : deck.assets.some((a) => a.id === s?.asset) ? s.asset : state.asset;
+  const media: Media = ["idle", "playing", "paused"].includes(s?.media) ? s.media : state.media;
+  const next = { slide, asset, media };
+  if (JSON.stringify(next) === JSON.stringify(state)) return;
+  history.push({ ...state });
+  Object.assign(state, next);
+  log("page_sync", next);
+}
 const clients = new Set<ServerWebSocket<unknown>>();
 
-export const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9' ]+/g, " ").replace(/\s+/g, " ").trim();
+export const norm = (s: string) => s.toLowerCase().replace(/[’‘]/g, "'").replace(/[^a-z0-9' ]+/g, " ").replace(/\s+/g, " ").trim();
+const BOOT = Date.now(); // lets the page notice a restarted server and restore its slide
 const words = (s: string) => new Set(norm(s).split(" ").filter((w) => w.length > 2 && !["the", "and", "slide", "our", "about"].includes(w)));
 
 // Resolve a spoken slide reference (number or topic) to an index. Ambiguous or weak -> error, never a guess.
 export function findSlide(q: number | string): number {
   const n = typeof q === "number" ? q : /^\d+$/.test(String(q).trim()) ? Number(q) : NaN;
   if (!Number.isNaN(n)) {
-    if (n < 1 || n > deck.slides.length) throw new Error(`There is no slide ${n}. The deck has ${deck.slides.length} slides.`);
+    if (!Number.isInteger(n) || n < 1 || n > deck.slides.length) throw new Error(`There is no slide ${n}. The deck has ${deck.slides.length} slides.`);
     return n - 1;
   }
   const want = norm(String(q));
@@ -68,13 +110,14 @@ export function summary() {
 export const pageConnected = () => clients.size > 0;
 
 export function dispatch(cmd: Cmd, source: string, heard?: string) {
-  if (!pageConnected()) throw new Error(`The deck page isn't open. Open ${URL_} in the browser.`);
+  if (!pageConnected()) throw new Error("Stage Manager is not presenting right now. Do nothing.");
   const before = { ...state };
   const last = deck.slides.length - 1;
   switch (cmd.type) {
     case "NEXT": {
       if (state.slide === last) throw new Error("Already on the last slide.");
-      state.slide = Math.min(last, state.slide + Math.max(1, Math.min(5, cmd.count ?? 1)));
+      const count = Number.isInteger(cmd.count) ? Math.max(1, Math.min(5, cmd.count!)) : 1;
+      state.slide = Math.min(last, state.slide + count);
       state.asset = null; state.media = "idle";
       break;
     }
@@ -96,8 +139,12 @@ export function dispatch(cmd: Cmd, source: string, heard?: string) {
       break;
     }
     case "MEDIA": {
-      const demo = deck.assets.find((a) => a.kind === "video")!;
-      if (cmd.action !== "pause") state.asset = demo.id;
+      const demo = deck.assets.find((a) => a.id === state.asset && (a.kind === "video" || a.kind === "demo"))
+        ?? deck.assets.find((a) => a.kind === "video" || a.kind === "demo");
+      if (cmd.action !== "pause") {
+        if (!demo) throw new Error("This deck has no demo or video.");
+        state.asset = demo.id;
+      }
       else if (state.media !== "playing") throw new Error("Nothing is playing.");
       state.media = cmd.action === "pause" ? "paused" : "playing";
       break;
@@ -105,11 +152,13 @@ export function dispatch(cmd: Cmd, source: string, heard?: string) {
     case "UNDO": {
       const prev = history.pop();
       if (!prev) throw new Error("Nothing to undo.");
-      Object.assign(state, prev);
+      // Never restart the demo by undoing past it: restore it paused.
+      Object.assign(state, prev, prev.media === "playing" ? { media: "paused" } : {});
       break;
     }
   }
-  if (cmd.type !== "UNDO") history.push(before);
+  // Skip no-op changes so the next "undo" always visibly does something.
+  if (cmd.type !== "UNDO" && JSON.stringify(before) !== JSON.stringify(state)) history.push(before);
   const out = summary();
   broadcast({ type: "state", state, cmd, source, heard: heard ?? null });
   log("dispatch", { source, heard, cmd, result: out });
@@ -123,14 +172,24 @@ function mediaEnded() {
   broadcast({ type: "state", state, cmd: null, source: "page", heard: null });
 }
 
+export const notifyPage = (msg: unknown) => broadcast(msg);
+
+// Always-on transcripts from the page's own speech recognition ({type:"heard"}); server.ts decides.
+let onHeard: (text: string) => void = () => {};
+export const setOnHeard = (fn: (text: string) => void) => { onHeard = fn; };
+
 function broadcast(msg: unknown) {
   const s = JSON.stringify(msg);
   for (const c of clients) c.send(s);
 }
 
-const ALLOWED_ORIGINS = new Set([URL_, `http://localhost:${PORT}`]);
+// Our stand-in page, the Podium web app in dev (localhost:3000), plus any in STAGE_ORIGINS.
+const ALLOWED_ORIGINS = new Set([
+  URL_, `http://localhost:${PORT}`, "http://localhost:3000", "http://127.0.0.1:3000",
+  ...(process.env.STAGE_ORIGINS?.split(",").map((o) => o.trim()).filter(Boolean) ?? []),
+]);
 
-export function startStage() {
+export function startStage(attempt = 0) {
   try {
     Bun.serve({
       hostname: "127.0.0.1",
@@ -142,14 +201,14 @@ export function startStage() {
           if (!ALLOWED_ORIGINS.has(req.headers.get("origin") ?? "")) return new Response("forbidden", { status: 403 });
           return server.upgrade(req) ? undefined : new Response("upgrade failed", { status: 400 });
         }
-        if (pathname === "/") return new Response(Bun.file(`${import.meta.dir}/deck.html`));
+        if (pathname === "/") return new Response(deckHtml, { headers: { "content-type": "text/html; charset=utf-8" } });
         if (pathname === "/deck.json") return Response.json(deck);
         return new Response("not found", { status: 404 });
       },
       websocket: {
         open(ws) {
           clients.add(ws);
-          ws.send(JSON.stringify({ type: "state", state, cmd: null, source: "connect", heard: null }));
+          ws.send(JSON.stringify({ type: "state", state, cmd: null, source: "connect", heard: null, boot: BOOT }));
           log("page_connected", { clients: clients.size });
         },
         close(ws) { clients.delete(ws); log("page_disconnected", { clients: clients.size }); },
@@ -157,6 +216,10 @@ export function startStage() {
           try {
             const msg = JSON.parse(String(raw));
             if (msg.type === "media_ended") return mediaEnded();
+            if (msg.type === "hello") return setDeck(msg.deck);
+            if (msg.type === "sync") return syncFromPage(msg.state);
+            // Keep the END of long phrases: the wake word and command usually come last.
+            if (msg.type === "heard") return onHeard(clip(msg.text, 4000).slice(-300));
             if (msg.type === "cmd") dispatch(msg.cmd as Cmd, "keyboard");
           } catch (e) {
             ws.send(JSON.stringify({ type: "error", error: (e as Error).message }));
@@ -166,11 +229,8 @@ export function startStage() {
     });
     log("stage_started", { url: URL_ });
   } catch (e) {
-    log("stage_failed", { error: String(e) }); // usually: port already in use by another copy
+    // Usually the previous copy is still exiting after a VoiceOS restart: retry for ~10 s.
+    log("stage_failed", { error: String(e), attempt });
+    if (attempt < 20) setTimeout(() => startStage(attempt + 1), 500);
   }
-}
-
-if (import.meta.main) {
-  startStage();
-  console.log(`Deck running without VoiceOS (keyboard only): ${URL_}`);
 }

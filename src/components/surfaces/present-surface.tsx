@@ -1,50 +1,27 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
-import dynamic from "next/dynamic";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  Box,
-  ChevronLeft,
-  ChevronRight,
-  Code2,
-  Grid,
-  Mic,
-  MicOff,
-  Radio,
-  StickyNote,
-  Undo2,
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
+import { Maximize2, Mic, Minimize2, Radio, Undo2, X } from "lucide-react";
 import { SlideRenderer } from "@/components/stage/slide-renderer";
 import { AssetOverlayDrawer } from "@/components/stage/asset-overlay-drawer";
 import { TranscriptPanel } from "@/components/stage/transcript-panel";
+import { VoiceBridge } from "@/components/stage/voice-bridge";
 import { usePodium } from "@/context/podium-context";
 import { useSessionRecorder } from "@/lib/session/use-session-recorder";
 import type { SessionAction, TranscriptBackend } from "@/lib/session/types";
-
-const SpatialStageRig = dynamic(
-  () =>
-    import("@/components/three/spatial-stage-rig").then(
-      (m) => m.SpatialStageRig
-    ),
-  { ssr: false }
-);
-
-function formatClock(sec: number): string {
-  const m = Math.floor(sec / 60);
-  const s = sec % 60;
-  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-}
 
 interface PresentSurfaceProps {
   deckId?: string;
 }
 
+/**
+ * Locked-down, true full-screen live presentation mode.
+ * Zero editing controls, zero sidebars, zero fluff — just the stage, VoiceBridge, and a minimal corner HUD.
+ */
 export function PresentSurface({ deckId }: PresentSurfaceProps) {
   const router = useRouter();
+  const stageRef = useRef<HTMLDivElement>(null);
   const {
     decks,
     activeDeck,
@@ -56,42 +33,29 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
     setMicListening,
     nextSlide,
     prevSlide,
-    goToSlide,
     openAsset,
     closeAsset,
     playDemo,
     undoLastAction,
     canUndo,
-    getStateSnapshot,
-    interpretNaturalUtterance,
     lastCue,
     transcriptLog,
-    bumpRouteTransition,
   } = usePodium();
 
-  const [darkStage, setDarkStage] = useState(true);
-  const [viewMode, setViewMode] = useState<"slide" | "grid" | "3d">("slide");
-  const [showNotes, setShowNotes] = useState(false);
-  const [showMcpConsole, setShowMcpConsole] = useState(false);
-  const [elapsed, setElapsed] = useState(0);
-  const [utteranceInput, setUtteranceInput] = useState("");
   const [recordRoom, setRecordRoom] = useState(true);
-  // Debug surface, not a stage surface: recording runs regardless, the panel is opt-in.
+  // Debug surface, not a stage surface: recording runs either way.
   const [showTranscript, setShowTranscript] = useState(false);
   const [backend, setBackend] = useState<TranscriptBackend>("deepgram");
 
-  const slideForStamp = activeDeck.slides[currentSlideIndex] ?? activeDeck.slides[0];
-
   // Recognition hints. Proper nouns and product terms earn their slot; common
-  // words waste it, so single short words are dropped.
+  // short words waste it.
   const keyterms = useMemo(() => {
-    const terms = [
+    const seen = new Set<string>();
+    return [
       activeDeck.title,
       ...activeDeck.slides.flatMap((s) => [s.title, ...s.topicKeywords]),
       ...activeDeck.assets.flatMap((a) => [a.title, a.key, ...a.voiceAliases]),
-    ];
-    const seen = new Set<string>();
-    return terms
+    ]
       .map((t) => t.trim())
       .filter((t) => {
         const key = t.toLowerCase();
@@ -102,6 +66,7 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
       .slice(0, 100);
   }, [activeDeck]);
 
+  const slideForStamp = activeDeck.slides[currentSlideIndex] ?? activeDeck.slides[0];
   const recorder = useSessionRecorder({
     active: recordRoom && micListening,
     deckId: activeDeck.id,
@@ -119,25 +84,42 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
     if (recorder.status === "failed" && backend === "deepgram") setBackend("webspeech");
   }, [recorder.status, backend]);
 
-  // Sync route deckId and arm session microphone strictly while Present Mode is mounted
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  // Sync deck, arm mic strictly for the live presentation, and attempt native fullscreen
   useEffect(() => {
     if (deckId && decks.some((d) => d.id === deckId)) {
       setActiveDeckId(deckId);
     }
     setMicListening(true);
+
+    const el = stageRef.current;
+    if (el && el.requestFullscreen && !document.fullscreenElement) {
+      el.requestFullscreen().catch(() => {
+        // Browser may require a direct click if navigated asynchronously; user can click Fullscreen icon
+      });
+    }
+
+    const onFsChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener("fullscreenchange", onFsChange);
+
     return () => {
+      document.removeEventListener("fullscreenchange", onFsChange);
       setMicListening(false);
+      if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+      }
     };
   }, [deckId, decks, setActiveDeckId, setMicListening]);
 
-  useEffect(() => {
-    const id = setInterval(() => setElapsed((s) => s + 1), 1000);
-    return () => clearInterval(id);
-  }, []);
-
-  const endSession = () => {
-    closeAsset("Session ended");
+  const exitPresentation = () => {
+    closeAsset();
     setMicListening(false);
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+    }
     const actions: SessionAction[] = transcriptLog.map((cue) => ({
       id: cue.id,
       at: Date.parse(cue.timestamp) || 0,
@@ -145,55 +127,51 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
       toolCall: cue.toolCall,
       slideIndex: currentSlideIndex,
     }));
+    // A session with speech in it is worth reading back; otherwise go where the
+    // presenter came from.
     const savedId = recorder.finish(actions);
-    if (savedId) {
-      bumpRouteTransition(`NOTES // ${activeDeck.title}`);
-      router.push(`/notes/${savedId}`);
-      return;
-    }
-    bumpRouteTransition(`STUDIO // ${activeDeck.title}`);
-    router.push(`/studio/${activeDeck.id}`);
+    router.push(savedId ? `/notes/${savedId}` : `/studio/${activeDeck.id}`);
   };
 
-  // Keyboard shortcuts for presenter / stage debugging
+  const toggleFullscreen = () => {
+    if (!document.fullscreenElement && stageRef.current?.requestFullscreen) {
+      stageRef.current.requestFullscreen().catch(() => {});
+    } else if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+    }
+  };
+
+  // Strictly navigation (including clicker PageDown/PageUp) + undo + fullscreen keyboard controls
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (
-        document.activeElement?.tagName === "INPUT" ||
-        document.activeElement?.tagName === "TEXTAREA"
-      ) {
-        return;
-      }
-      if (e.key === "ArrowRight" || e.key === " ") {
+      if (e.key === "ArrowRight" || e.key === "PageDown" || e.key === " ") {
         e.preventDefault();
         nextSlide();
-      } else if (e.key === "ArrowLeft") {
+      } else if (e.key === "ArrowLeft" || e.key === "PageUp") {
         e.preventDefault();
         prevSlide();
       } else if (e.key === "Escape") {
-        e.preventDefault();
         if (activeAssetId) {
+          e.preventDefault();
           closeAsset();
-        } else if (viewMode !== "slide") {
-          setViewMode("slide");
-        } else {
-          endSession();
         }
+        // Esc never ends the session: voice may have just closed the asset, and a second Esc in
+        // front of the room would drop the presenter into the editor. Use the X button to exit.
       } else if (e.key.toLowerCase() === "z" && canUndo) {
         e.preventDefault();
         undoLastAction();
-      } else if (e.key.toLowerCase() === "n") {
+      } else if (e.key.toLowerCase() === "f") {
         e.preventDefault();
-        setShowNotes((v) => !v);
-      } else if (e.key.toLowerCase() === "g") {
+        toggleFullscreen();
+      } else if (e.key.toLowerCase() === "t") {
         e.preventDefault();
-        setViewMode((m) => (m === "grid" ? "slide" : "grid"));
+        setShowTranscript((v) => !v);
       }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeAssetId, canUndo, closeAsset, nextSlide, prevSlide, undoLastAction, viewMode]);
+  }, [activeAssetId, canUndo, closeAsset, nextSlide, prevSlide, undoLastAction]);
 
   const activeSlide =
     activeDeck.slides[currentSlideIndex] ?? activeDeck.slides[0];
@@ -202,362 +180,126 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
     (a) => a.id === activeSlide?.linkedAssetId
   );
 
-  const handleUtteranceSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!utteranceInput.trim()) return;
-    interpretNaturalUtterance(utteranceInput);
-    setUtteranceInput("");
-  };
-
-  const shell = darkStage ? "bg-[#0A0A0A] text-white" : "bg-white text-ink";
-  const border = darkStage ? "border-[#262626]" : "border-ink";
-
   return (
-    <div className={`flex min-h-screen w-full flex-col ${shell}`}>
-      {/* TOP STAGE BAR */}
-      <header
-        className={`flex h-14 shrink-0 items-center justify-between border-b ${border} px-6`}
-      >
-        <div className="flex items-center gap-4">
-          <div className="flex items-center gap-2 bg-cobalt px-3 py-1 font-mono text-xs font-bold uppercase tracking-wider text-white">
-            <Mic className="h-3.5 w-3.5" />
-            <span>{micListening ? "MIC ARMED · LISTENING" : "STANDBY"}</span>
-          </div>
+    <div
+      ref={stageRef}
+      className="fixed inset-0 z-50 flex h-screen w-screen flex-col overflow-hidden bg-[#F8F9FB] p-4 sm:p-6 md:p-8"
+    >
+      <VoiceBridge />
 
-          <span className="font-display text-sm font-bold tracking-tight">
-            {activeDeck.title}
-          </span>
-
-          <span className="border border-current px-2 py-0.5 font-mono text-xs">
-            {formatClock(elapsed)}
-          </span>
-
-          <button
-            type="button"
-            onClick={() => setRecordRoom((v) => !v)}
-            title={
-              recordRoom
-                ? "The room is being recorded for session notes. Click to stop."
-                : "Room recording is off; this session will produce no notes."
-            }
-            className={`inline-flex items-center gap-1.5 border px-2 py-0.5 font-mono text-[11px] uppercase ${
-              recorder.status === "listening"
-                ? "border-red-500 text-red-500"
-                : `${border} opacity-70`
-            }`}
-          >
-            <Radio className="h-3 w-3" />
-            {!recordRoom
-              ? "Room recording off"
-              : recorder.status === "listening"
-                ? "Recording room"
-                : recorder.status === "failed"
-                  ? "Recording unavailable"
-                  : "Starting recording"}
-          </button>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setViewMode((m) => (m === "grid" ? "slide" : "grid"))}
-            className={`inline-flex h-8 items-center gap-1.5 border px-2.5 font-mono text-[11px] uppercase ${
-              viewMode === "grid"
-                ? "border-cobalt bg-cobalt text-white"
-                : `${border} hover:border-cobalt`
-            }`}
-          >
-            <Grid className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Slides [G]</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setViewMode((m) => (m === "3d" ? "slide" : "3d"))}
-            className={`inline-flex h-8 items-center gap-1.5 border px-2.5 font-mono text-[11px] uppercase ${
-              viewMode === "3d"
-                ? "border-cobalt bg-cobalt text-white"
-                : `${border} hover:border-cobalt`
-            }`}
-          >
-            <Box className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">3D Rig</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowTranscript((v) => !v)}
-            className={`inline-flex h-8 items-center gap-1.5 border px-2.5 font-mono text-[11px] uppercase ${
-              showTranscript
-                ? "border-cobalt bg-cobalt text-white"
-                : `${border} hover:border-cobalt`
-            }`}
-          >
-            <Radio className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Transcript</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowNotes((v) => !v)}
-            className={`inline-flex h-8 items-center gap-1.5 border px-2.5 font-mono text-[11px] uppercase ${
-              showNotes
-                ? "border-cobalt bg-cobalt text-white"
-                : `${border} hover:border-cobalt`
-            }`}
-          >
-            <StickyNote className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Notes [N]</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowMcpConsole((v) => !v)}
-            className={`inline-flex h-8 items-center gap-1.5 border px-2.5 font-mono text-[11px] uppercase ${
-              showMcpConsole
-                ? "border-cobalt bg-cobalt text-white"
-                : `${border} hover:border-cobalt`
-            }`}
-          >
-            <Code2 className="h-3.5 w-3.5" />
-            <span className="hidden md:inline">MCP State</span>
-          </button>
-
-          <div className="hidden items-center gap-2 px-2 font-mono text-[11px] uppercase lg:flex">
-            <span>Dark</span>
-            <Switch checked={darkStage} onCheckedChange={setDarkStage} />
-          </div>
-
-          <Button variant="default" size="sm" onClick={endSession}>
-            <MicOff className="h-3.5 w-3.5" />
-            End Session
-          </Button>
-        </div>
-      </header>
-
-      {/* MAIN STAGE BODY */}
-      <div className="grid flex-1 grid-cols-1 lg:grid-cols-12">
-        <div
-          className={`flex flex-col p-6 md:p-8 ${
-            showTranscript && (showNotes || showMcpConsole)
-              ? "lg:col-span-6"
-              : showTranscript || showNotes || showMcpConsole
-                ? "lg:col-span-9"
-                : "lg:col-span-12"
-          }`}
-        >
-          {viewMode === "grid" ? (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {activeDeck.slides.map((s, idx) => {
-                const active = idx === currentSlideIndex;
-                return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() => {
-                      goToSlide(idx);
-                      setViewMode("slide");
-                    }}
-                    className={`border p-6 text-left transition-colors ${
-                      active
-                        ? "border-cobalt bg-cobalt text-white"
-                        : `${border} hover:border-cobalt`
-                    }`}
-                  >
-                    <div className="font-mono text-xs uppercase opacity-80">
-                      {s.code} · {s.section}
-                    </div>
-                    <div className="mt-2 font-display text-lg font-bold">
-                      {s.title}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          ) : viewMode === "3d" ? (
-            <div className={`flex-1 min-h-[480px] border ${border}`}>
-              <SpatialStageRig
-                slides={activeDeck.slides}
-                assets={activeDeck.assets}
-                activeSlideIndex={currentSlideIndex}
-                activeAssetId={activeAssetId}
-                darkStage={darkStage}
-                onSelectSlide={(idx) => {
-                  goToSlide(idx);
-                  setViewMode("slide");
-                }}
-              />
-            </div>
-          ) : activeAsset ? (
-            <div className="flex-1">
-              <AssetOverlayDrawer
-                asset={activeAsset}
-                popupWindowOpen={popupWindowOpen}
-                onRelaunchPopup={() => openAsset(activeAsset.id)}
-                onClose={() => closeAsset()}
-              />
-            </div>
-          ) : (
-            activeSlide && (
-              <div className="flex-1">
-                <SlideRenderer
-                  slide={activeSlide}
-                  totalSlides={activeDeck.slides.length}
-                  linkedAsset={slideLinkedAsset}
-                  darkStage={darkStage}
-                  onTriggerLinkedAsset={() => {
-                    if (!slideLinkedAsset) return;
-                    if (slideLinkedAsset.kind === "demo") {
-                      playDemo(slideLinkedAsset.key);
-                    } else {
-                      openAsset(slideLinkedAsset.id);
-                    }
-                  }}
-                />
-              </div>
-            )
-          )}
-        </div>
-
-        {/* OPTIONAL RIGHT SIDE PANEL: SPEAKER NOTES OR LIVE MCP STATE INSPECTOR */}
-        {(showNotes || showMcpConsole) && (
-          <aside
-            className={`border-t ${border} p-6 lg:col-span-4 lg:border-l lg:border-t-0 space-y-6 text-left`}
-          >
-            {showNotes && activeSlide && (
-              <div className="space-y-2">
-                <div className="font-mono text-xs uppercase tracking-wider text-cobalt">
-                  SPEAKER NOTES // SLIDE {activeSlide.code}
-                </div>
-                <p className="font-sans text-base leading-relaxed">
-                  {activeSlide.speakerNotes ||
-                    "No speaker notes entered for this slide."}
-                </p>
-              </div>
-            )}
-
-            {showMcpConsole && (
-              <div className="space-y-3">
-                <div className="font-mono text-xs uppercase tracking-wider text-cobalt">
-                  WINDOW.__PODIUM_MCP__.get_state()
-                </div>
-                <pre
-                  className={`max-h-[380px] overflow-auto border ${border} p-4 font-mono text-[11px] leading-relaxed`}
-                >
-                  {JSON.stringify(getStateSnapshot(), null, 2)}
-                </pre>
-              </div>
-            )}
-          </aside>
+      {/* Full-Screen Live Slide or Summoned Asset */}
+      <div className="relative flex flex-1 gap-4 overflow-hidden">
+        <div className="relative flex-1 overflow-hidden">
+        {activeAsset ? (
+          <AssetOverlayDrawer
+            asset={activeAsset}
+            popupWindowOpen={popupWindowOpen}
+            onRelaunchPopup={() => openAsset(activeAsset.id)}
+            onClose={() => closeAsset()}
+          />
+        ) : (
+          activeSlide && (
+            <SlideRenderer
+              slide={activeSlide}
+              totalSlides={activeDeck.slides.length}
+              linkedAsset={slideLinkedAsset}
+              onTriggerLinkedAsset={() => {
+                if (!slideLinkedAsset) return;
+                if (slideLinkedAsset.kind === "demo") {
+                  playDemo(slideLinkedAsset.key);
+                } else {
+                  openAsset(slideLinkedAsset.id);
+                }
+              }}
+            />
+          )
         )}
+        </div>
 
         {showTranscript && (
-          <div className="flex lg:col-span-3">
+          <div className="hidden w-80 shrink-0 bg-white/95 text-ink lg:flex">
             <TranscriptPanel
               utterances={recorder.utterances}
               status={recorder.status}
               error={recorder.error}
               backend={recorder.backend}
-              dark={darkStage}
+              dark={false}
             />
           </div>
         )}
       </div>
 
-      {/* BOTTOM STAGE HUD: HEARD INDICATOR + UNDO + ASSET TRIGGERS + UTTERANCE INPUT */}
-      <footer className={`shrink-0 border-t ${border} px-6 py-3`}>
-        <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-          {/* Live Heard / Action Feedback + Undo */}
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="bg-cobalt px-2 py-1 font-mono text-[10px] font-bold uppercase text-white">
-              STAGE TALLY
-            </span>
-            {lastCue ? (
-              <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
-                <span className="opacity-60">HEARD:</span>
-                <span>&ldquo;{lastCue.utterance}&rdquo;</span>
-                <span className="text-cobalt">→ {lastCue.toolCall}</span>
-              </div>
-            ) : (
-              <span className="font-mono text-xs opacity-60">
-                Listening for natural presentation cues...
-              </span>
-            )}
+      {/* Discreet Minimal Floating Corner Pill (No fluff, read-only live stage) */}
+      <div className="pointer-events-auto fixed bottom-5 right-5 flex items-center gap-2 rounded-md border border-rule bg-white/95 px-3 py-1.5 text-ink">
+        <span className="inline-flex items-center gap-1.5 font-sans text-xs font-medium text-cobalt">
+          <Mic className="h-3.5 w-3.5" />
+          <span>{micListening ? "Live" : "Paused"}</span>
+        </span>
 
-            <Button
-              variant={darkStage ? "stage" : "outline"}
-              size="sm"
-              disabled={!canUndo}
-              onClick={undoLastAction}
-            >
-              <Undo2 className="h-3.5 w-3.5" />
-              Undo [Z]
-            </Button>
-          </div>
+        <button
+          type="button"
+          onClick={() => setRecordRoom((v) => !v)}
+          title={
+            recordRoom
+              ? "The room is being recorded for session notes. Click to stop. Press T for the transcript."
+              : "Room recording is off; this session will produce no notes."
+          }
+          className={`inline-flex items-center gap-1.5 border-l border-rule pl-2 font-sans text-xs ${
+            recorder.status === "listening" ? "text-red-600" : "text-ink-muted hover:text-ink"
+          }`}
+        >
+          <Radio className="h-3.5 w-3.5" />
+          <span>
+            {!recordRoom
+              ? "Not recording"
+              : recorder.status === "listening"
+                ? "Recording"
+                : recorder.status === "failed"
+                  ? "No transcript"
+                  : "Starting"}
+          </span>
+        </button>
 
-          {/* Direct Deck & Asset Controls + Utterance Dispatch */}
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant={darkStage ? "stage" : "outline"}
-              size="sm"
-              onClick={() => prevSlide()}
-              disabled={currentSlideIndex === 0 && !activeAssetId}
-            >
-              <ChevronLeft className="h-4 w-4" />
-              Prev
-            </Button>
-            <Button
-              variant={darkStage ? "stage" : "outline"}
-              size="sm"
-              onClick={() => nextSlide()}
-              disabled={
-                currentSlideIndex === activeDeck.slides.length - 1 &&
-                !activeAssetId
-              }
-            >
-              Next
-              <ChevronRight className="h-4 w-4" />
-            </Button>
+        {lastCue && (
+          <span className="hidden max-w-[220px] truncate border-l border-rule pl-2 font-sans text-xs text-ink-muted sm:inline">
+            {lastCue.utterance}
+          </span>
+        )}
 
-            {activeAssetId ? (
-              <Button
-                variant="default"
-                size="sm"
-                onClick={() => closeAsset("Back to presentation")}
-              >
-                Return to Slides
-              </Button>
-            ) : (
-              activeDeck.assets.map((asset) => (
-                <Button
-                  key={asset.id}
-                  variant={darkStage ? "stage" : "outline"}
-                  size="sm"
-                  onClick={() => openAsset(asset.id, `Open ${asset.key}`)}
-                >
-                  Open: {asset.key}
-                </Button>
-              ))
-            )}
+        {canUndo && (
+          <button
+            type="button"
+            onClick={undoLastAction}
+            title="Undo last cue (Z)"
+            className="inline-flex items-center gap-1 border-l border-rule pl-2 font-sans text-xs text-ink-muted hover:text-ink"
+          >
+            <Undo2 className="h-3.5 w-3.5" />
+            <span>Undo</span>
+          </button>
+        )}
 
-            <form onSubmit={handleUtteranceSubmit} className="flex items-center gap-2">
-              <Input
-                value={utteranceInput}
-                onChange={(e) => setUtteranceInput(e.target.value)}
-                placeholder="Test voice utterance or cue..."
-                className={`h-8 w-56 text-xs ${
-                  darkStage
-                    ? "border-[#383838] bg-[#141414] text-white placeholder:text-[#737373]"
-                    : ""
-                }`}
-              />
-              <Button type="submit" variant="default" size="sm">
-                Dispatch
-              </Button>
-            </form>
-          </div>
-        </div>
-      </footer>
+        <button
+          type="button"
+          onClick={toggleFullscreen}
+          title={isFullscreen ? "Exit fullscreen (F)" : "Enter fullscreen (F)"}
+          className="border-l border-rule pl-2 text-ink-muted hover:text-ink"
+        >
+          {isFullscreen ? (
+            <Minimize2 className="h-3.5 w-3.5" />
+          ) : (
+            <Maximize2 className="h-3.5 w-3.5" />
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={exitPresentation}
+          title="End presentation"
+          className="border-l border-rule pl-2 text-ink-muted hover:text-ink"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
     </div>
   );
 }
