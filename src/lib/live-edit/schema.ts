@@ -10,6 +10,7 @@ export const RawEditOpSchema = z.object({
     // Any slide
     "set_title",
     "set_notes",
+    "set_transition",
     // Structured slides (layout cover / thesis / metrics-callout / image)
     "set_subtitle",
     "set_bullets",
@@ -44,6 +45,9 @@ export const RawEditOpSchema = z.object({
   italic: z.enum(["", "on", "off"]),
   underline: z.enum(["", "on", "off"]),
   shape: z.enum(["", "rect", "ellipse"]),
+  transition: z
+    .enum(["", "none", "fade", "push", "zoom", "wipe", "flip"])
+    .describe("For set_transition: how the slide animates in. 'none' removes it. Empty = unchanged."),
 });
 
 export const SlideEditSchema = z.object({
@@ -78,6 +82,7 @@ export interface EditOp {
   italic: boolean | null;
   underline: boolean | null;
   shape: Exclude<RawEditOp["shape"], ""> | null;
+  transition: Exclude<RawEditOp["transition"], ""> | null;
 }
 
 const num = (n: number) => (Number.isFinite(n) && n >= 0 ? n : null);
@@ -104,5 +109,6 @@ export function normalizeOp(o: RawEditOp): EditOp {
     italic: flag(o.italic),
     underline: flag(o.underline),
     shape: o.shape || null,
+    transition: o.transition || null,
   };
 }

@@ -263,7 +263,10 @@ const EDIT_RE = new RegExp(
   "^(?:(?:chang(?:e|ed|es)|ma(?:ke|kes|de)|renam(?:e|ed|es)|replac(?:e|ed|es)|add(?:ed|s)?|remov(?:e|ed|es)|delet(?:e|ed|es)|updat(?:e|ed|es)|sets?|rewrit(?:e|es|ten)|edit(?:ed|s)?|puts?|insert(?:ed|s)?|swap(?:ped|s)?|drop(?:ped|s)?|fix(?:ed|es)?|shorten(?:ed|s)?|retitled?|reword(?:ed|s)?" +
   "|bold(?:ed)?|unbold|italici[sz]ed?|underlined?|highlight(?:ed)?|cent(?:er|re)d?|align(?:ed)?|colou?r(?:ed)?|increased?|decreased?|enlarged?|shrink|resized?|capitali[sz]ed?)\\b(?= (?:it|that|this)\\b|.*\\b(?:" + EDIT_NOUN + ")\\b)" +
   // Verbs that also navigate or come up in talk: the thing edited must come straight after.
-  "|(?:moved?|turn(?:ed)?|give|clear(?:ed)?|erased?) (?:the |this |that |my |our )?(?:headline|heading|title|subtitle|bullets?|points?|stats?|text|background|font|box|shape|notes|image|logo)\\b)");
+  "|(?:moved?|turn(?:ed)?|give|clear(?:ed)?|erased?) (?:the |this |that |my |our )?(?:headline|heading|title|subtitle|bullets?|points?|stats?|text|background|font|box|shape|notes|image|logo)\\b" +
+  // Slide transitions ("use a fade transition", "no transition on this one", "turn off the transition"),
+  // but not navigation said with the word ("transition to the next slide").
+  "|(?!.*\\btransitions? (?:to|into|over to) (?:the )?(?:next|previous|last|first|slide|section|demo|sheet|spreadsheet|metrics|numbers)\\b).*\\btransitions?\\b)");
 // "Decklin, redo": re-applies the last voice edit undone on this slide (Andy's live-edit redo).
 const REDO_RE = /^(redo|re do)( that| it| the)?( last)?( edit| change)?$/;
 let lastRedo = 0; // both lanes can hear one "redo": act once

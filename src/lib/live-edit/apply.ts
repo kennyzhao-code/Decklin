@@ -11,6 +11,7 @@ export function slideForModel(slide: PitchSlide) {
     layout: slide.layout,
     title: slide.title,
     speakerNotes: slide.speakerNotes,
+    transition: slide.transition ?? "none",
   };
   if (slide.layout === "canvas") {
     return {
@@ -88,6 +89,12 @@ export function applyOps(slide: PitchSlide, ops: EditOp[]): ApplyResult {
           value: plainText(s.value).slice(0, 16),
           delta: s.delta.trim() ? plainText(s.delta).slice(0, 32) : undefined,
         }));
+        applied++;
+        break;
+      case "set_transition":
+        if (!op.transition) { skip("no transition"); break; }
+        if ((slide.transition ?? "none") === op.transition) { skip("already set"); break; }
+        patch.transition = op.transition;
         applied++;
         break;
       case "set_background":
