@@ -258,10 +258,16 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
               : "Room recording is off; this session will produce no notes."
           }
           className={`inline-flex items-center gap-1.5 border-l border-rule pl-2 font-sans text-xs ${
-            recorder.status === "listening" ? "text-red-600" : "text-ink-muted hover:text-ink"
+            recorder.status === "listening" ? "text-ink" : "text-ink-muted hover:text-ink"
           }`}
         >
-          <Radio className="h-3.5 w-3.5" />
+          {/* The dot is the state. Connecting says nothing: a pill that reads
+              "Starting" for the first seconds of a pitch looks stalled. */}
+          {recordRoom && recorder.status === "listening" ? (
+            <span className="inline-block h-2 w-2 rounded-full bg-red-600" />
+          ) : (
+            <Radio className="h-3.5 w-3.5" />
+          )}
           <span>
             {!recordRoom
               ? "Not recording"
@@ -269,7 +275,7 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
                 ? "Recording"
                 : recorder.status === "failed"
                   ? "No transcript"
-                  : "Starting"}
+                  : "Recording"}
           </span>
         </button>
 

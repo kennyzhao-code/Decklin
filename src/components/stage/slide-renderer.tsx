@@ -153,7 +153,7 @@ export function SlideRenderer({
                 className={`font-display font-bold leading-[1.1] tracking-tight ${
                   compact
                     ? "text-2xl md:text-3xl"
-                    : "text-3xl sm:text-4xl lg:text-[48px]"
+                    : "text-4xl sm:text-5xl lg:text-[68px]"
                 }`}
               >
                 {slide.title}
@@ -161,7 +161,7 @@ export function SlideRenderer({
               {slide.subtitle && (
                 <p
                   className={`max-w-3xl text-left font-sans leading-relaxed ${
-                    compact ? "text-sm" : "text-base md:text-lg"
+                    compact ? "text-sm" : "text-lg md:text-2xl"
                   } ${mutedText}`}
                 >
                   {slide.subtitle}
@@ -186,7 +186,7 @@ export function SlideRenderer({
                       <span className="mt-2 inline-block h-2 w-2 shrink-0 rounded-full bg-cobalt" />
                       <span
                         className={`font-sans ${
-                          compact ? "text-sm" : "text-base md:text-lg"
+                          compact ? "text-sm" : "text-lg md:text-2xl"
                         }`}
                       >
                         {bullet}
@@ -215,12 +215,12 @@ export function SlideRenderer({
                           : ""
                       }`}
                     >
-                      <span className={`font-sans text-xs font-medium ${mutedText}`}>
+                      <span className={`font-sans text-sm font-medium ${mutedText}`}>
                         {st.label}
                       </span>
                       <span
-                        className={`mt-1.5 font-display font-bold tracking-tight ${
-                          compact ? "text-2xl" : "text-3xl md:text-4xl"
+                        className={`mt-1.5 font-display font-bold leading-none tracking-tight ${
+                          compact ? "text-2xl" : "text-3xl md:text-4xl xl:text-5xl"
                         }`}
                       >
                         {st.value}

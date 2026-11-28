@@ -66,13 +66,10 @@ export function LiveEditFeed({ entries, canUndo, onUndo, canRedo, onRedo, onSubm
 
       {entries.length === 0 ? (
         <div className={`rounded-md border border-dashed ${border} p-3 font-sans text-xs leading-relaxed opacity-75`}>
-          Edit the slide on screen as you rehearse. Try:
+          Edit the slide on screen as you rehearse:
           <ul className="mt-1.5 space-y-0.5 font-mono text-[11px]">
             <li>&ldquo;Decklin, make the title bigger&rdquo;</li>
-            <li>&ldquo;Decklin, change the headline to Q4 was our best quarter&rdquo;</li>
             <li>&ldquo;Decklin, add a bullet about 128% retention&rdquo;</li>
-            <li>&ldquo;Decklin, make the background dark blue&rdquo;</li>
-            <li>&ldquo;Decklin, undo that edit&rdquo; / &ldquo;Decklin, redo that edit&rdquo;</li>
           </ul>
         </div>
       ) : (
