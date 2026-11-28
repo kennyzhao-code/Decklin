@@ -27,6 +27,15 @@ export interface Transcriber {
   stop: () => void;
 }
 
+export interface TranscriberOptions {
+  /**
+   * Recognition hints: deck titles, asset names, product nouns. Set once when
+   * the socket opens — changing them mid-session would mean reconnecting and
+   * losing audio, so they cover the whole deck, not the current slide.
+   */
+  keyterms?: string[];
+}
+
 /** Deepgram streaming. The browser never sees the real API key — only a 5-minute JWT. */
 class DeepgramTranscriber implements Transcriber {
   readonly backend = "deepgram" as const;
@@ -36,7 +45,10 @@ class DeepgramTranscriber implements Transcriber {
   private keepAlive: ReturnType<typeof setInterval> | null = null;
   private stopped = false;
 
-  constructor(private readonly events: TranscriberEvents) {}
+  constructor(
+    private readonly events: TranscriberEvents,
+    private readonly options: TranscriberOptions = {},
+  ) {}
 
   async start(): Promise<void> {
     this.stopped = false;
@@ -64,6 +76,8 @@ class DeepgramTranscriber implements Transcriber {
       numerals: "true",
       filler_words: "false",
     });
+    // nova-3 takes up to 100 keyterms; repeating a term does not boost it further.
+    for (const term of (this.options.keyterms ?? []).slice(0, 100)) params.append("keyterm", term);
     // Browsers cannot set an Authorization header on a WebSocket; Deepgram accepts
     // the token as a subprotocol instead.
     const socket = new WebSocket(
@@ -191,8 +205,13 @@ class WebSpeechTranscriber implements Transcriber {
   }
 }
 
-export function createTranscriber(backend: TranscriptBackend, events: TranscriberEvents): Transcriber {
-  return backend === "deepgram" ? new DeepgramTranscriber(events) : new WebSpeechTranscriber(events);
+export function createTranscriber(
+  backend: TranscriptBackend,
+  events: TranscriberEvents,
+  options: TranscriberOptions = {},
+): Transcriber {
+  // Chrome's recognition takes no hints; keyterms apply to Deepgram only.
+  return backend === "deepgram" ? new DeepgramTranscriber(events, options) : new WebSpeechTranscriber(events);
 }
 
 type SpeechRecognitionCtor = new () => SpeechRecognitionLike;

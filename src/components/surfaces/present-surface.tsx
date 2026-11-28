@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
@@ -81,6 +81,27 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
   const [backend, setBackend] = useState<TranscriptBackend>("deepgram");
 
   const slideForStamp = activeDeck.slides[currentSlideIndex] ?? activeDeck.slides[0];
+
+  // Recognition hints. Proper nouns and product terms earn their slot; common
+  // words waste it, so single short words are dropped.
+  const keyterms = useMemo(() => {
+    const terms = [
+      activeDeck.title,
+      ...activeDeck.slides.flatMap((s) => [s.title, ...s.topicKeywords]),
+      ...activeDeck.assets.flatMap((a) => [a.title, a.key, ...a.voiceAliases]),
+    ];
+    const seen = new Set<string>();
+    return terms
+      .map((t) => t.trim())
+      .filter((t) => {
+        const key = t.toLowerCase();
+        if (t.length < 4 || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .slice(0, 100);
+  }, [activeDeck]);
+
   const recorder = useSessionRecorder({
     active: recordRoom && micListening,
     deckId: activeDeck.id,
@@ -89,6 +110,7 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
     slideTitle: slideForStamp?.title ?? "Untitled slide",
     assetTitle: activeDeck.assets.find((a) => a.id === activeAssetId)?.title ?? null,
     backend,
+    keyterms,
   });
 
   // Deepgram needs a key and a reachable network; Chrome's recognition needs

@@ -19,6 +19,8 @@ export interface SessionRecorderInput {
   slideTitle: string;
   assetTitle: string | null;
   backend: TranscriptBackend;
+  /** Deck-derived recognition hints, stable for the whole session. */
+  keyterms: string[];
 }
 
 export interface SessionRecorder {
@@ -42,7 +44,10 @@ const newId = () =>
  * the whole point: a transcript nobody can place against the deck is just text.
  */
 export function useSessionRecorder(input: SessionRecorderInput): SessionRecorder {
-  const { active, deckId, deckTitle, slideIndex, slideTitle, assetTitle, backend } = input;
+  const { active, deckId, deckTitle, slideIndex, slideTitle, assetTitle, backend, keyterms } = input;
+  // Hints are read once at connect; a later edit must not restart the session.
+  const hints = useRef<string[]>(keyterms);
+  if (!active) hints.current = keyterms;
 
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [status, setStatus] = useState<TranscriberStatus>("idle");
@@ -55,7 +60,9 @@ export function useSessionRecorder(input: SessionRecorderInput): SessionRecorder
   context.current = { slideIndex, slideTitle, assetTitle };
 
   const startedAt = useRef<number>(0);
-  const firstSpeaker = useRef<number | null>(null);
+  /** Characters spoken per diarized speaker; the busiest is taken as the presenter. */
+  const spoken = useRef<Map<number, number>>(new Map());
+  const presenter = useRef<number | null>(null);
   const transcriber = useRef<Transcriber | null>(null);
   const session = useRef<SessionRecord | null>(null);
   const lastText = useRef<{ text: string; at: number }>({ text: "", at: 0 });
@@ -65,7 +72,8 @@ export function useSessionRecorder(input: SessionRecorderInput): SessionRecorder
 
     const id = newId();
     startedAt.current = Date.now();
-    firstSpeaker.current = null;
+    spoken.current = new Map();
+    presenter.current = null;
     session.current = {
       id,
       deckId,
@@ -91,26 +99,42 @@ export function useSessionRecorder(input: SessionRecorderInput): SessionRecorder
         if (text === lastText.current.text && now - lastText.current.at < 4000) return;
         lastText.current = { text, at: now };
 
-        // Speaker numbers are arbitrary; whoever talks first is taken to be the
-        // presenter. A guess, surfaced as one in the UI.
-        if (speaker !== null && firstSpeaker.current === null) firstSpeaker.current = speaker;
-        const role: Utterance["role"] =
-          speaker === null ? "unknown" : speaker === firstSpeaker.current ? "presenter" : "room";
-
         const utterance: Utterance = {
           id: newId(),
-          at: Date.now() - startedAt.current,
+          at: now - startedAt.current,
           text,
           speaker,
-          role,
+          role: "unknown",
           slideIndex: context.current.slideIndex,
           slideTitle: context.current.slideTitle,
           assetTitle: context.current.assetTitle,
         };
-        session.current?.utterances.push(utterance);
-        setUtterances((prev) => [...prev, utterance]);
+
+        // The presenter is whoever has spoken the most, recomputed every line.
+        // First-voice-wins breaks when a host opens the meeting; this corrects
+        // itself, so earlier lines are relabelled when the lead changes.
+        if (speaker !== null) {
+          spoken.current.set(speaker, (spoken.current.get(speaker) ?? 0) + text.length);
+          let lead = presenter.current;
+          let best = -1;
+          spoken.current.forEach((chars, id) => {
+            if (chars > best) {
+              best = chars;
+              lead = id;
+            }
+          });
+          presenter.current = lead;
+        }
+        const roleOf = (s: number | null): Utterance["role"] =>
+          s === null ? "unknown" : s === presenter.current ? "presenter" : "room";
+
+        utterance.role = roleOf(speaker);
+        const all = session.current?.utterances ?? [];
+        all.push(utterance);
+        for (const u of all) u.role = roleOf(u.speaker);
+        setUtterances([...all]);
       },
-    });
+    }, { keyterms: hints.current });
     transcriber.current = t;
     t.start().catch((e: unknown) => {
       setError(e instanceof Error ? e.message : String(e));
