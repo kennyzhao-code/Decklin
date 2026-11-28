@@ -317,6 +317,8 @@ export function PracticeSurface({ deckId }: PracticeSurfaceProps) {
               entries={liveEdits.entries}
               canUndo={liveEdits.canUndo}
               onUndo={liveEdits.undo}
+              canRedo={liveEdits.canRedo}
+              onRedo={liveEdits.redo}
               onSubmit={(t) => liveEdits.run(t, "typed")}
               dark={darkStage}
             />

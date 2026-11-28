@@ -1,13 +1,15 @@
 "use client";
 
 import React, { useState } from "react";
-import { Check, Keyboard, Loader2, Mic, RotateCcw, Sparkles, X } from "lucide-react";
+import { Check, Keyboard, Loader2, Mic, RotateCcw, RotateCw, Sparkles, X } from "lucide-react";
 import type { LiveEditEntry } from "@/lib/live-edit/use-live-edits";
 
 interface LiveEditFeedProps {
   entries: LiveEditEntry[];
   canUndo: (e: LiveEditEntry) => boolean;
   onUndo: (id: string) => void;
+  canRedo: (e: LiveEditEntry) => boolean;
+  onRedo: (id: string) => void;
   onSubmit: (instruction: string) => void;
   dark?: boolean;
 }
@@ -21,7 +23,7 @@ const STATUS: Record<LiveEditEntry["status"], { label: string; cls: string }> = 
 };
 
 /** Sidebar feed of live slide edits made in Practice by voice or typing. */
-export function LiveEditFeed({ entries, canUndo, onUndo, onSubmit, dark }: LiveEditFeedProps) {
+export function LiveEditFeed({ entries, canUndo, onUndo, canRedo, onRedo, onSubmit, dark }: LiveEditFeedProps) {
   const [text, setText] = useState("");
   const border = dark ? "border-[#262932]" : "border-rule";
   const card = dark ? "bg-[#111318]" : "bg-white";
@@ -70,7 +72,7 @@ export function LiveEditFeed({ entries, canUndo, onUndo, onSubmit, dark }: LiveE
             <li>&ldquo;Decklin, change the headline to Q4 was our best quarter&rdquo;</li>
             <li>&ldquo;Decklin, add a bullet about 128% retention&rdquo;</li>
             <li>&ldquo;Decklin, make the background dark blue&rdquo;</li>
-            <li>&ldquo;Decklin, undo that edit&rdquo;</li>
+            <li>&ldquo;Decklin, undo that edit&rdquo; / &ldquo;Decklin, redo that edit&rdquo;</li>
           </ul>
         </div>
       ) : (
@@ -96,15 +98,29 @@ export function LiveEditFeed({ entries, canUndo, onUndo, onSubmit, dark }: LiveE
                 {(e.summary || e.error) && (
                   <p className={`mt-1 font-sans text-xs ${e.error ? "text-[#DC2626]" : ""}`}>{e.error ?? e.summary}</p>
                 )}
-                {canUndo(e) && (
-                  <button
-                    type="button"
-                    onClick={() => onUndo(e.id)}
-                    className="mt-1.5 inline-flex items-center gap-1 font-sans text-[11px] font-medium text-cobalt hover:underline"
-                  >
-                    <RotateCcw className="h-3 w-3" />
-                    Undo
-                  </button>
+                {(canUndo(e) || canRedo(e)) && (
+                  <div className="mt-1.5 flex items-center gap-3">
+                    {canUndo(e) && (
+                      <button
+                        type="button"
+                        onClick={() => onUndo(e.id)}
+                        className="inline-flex items-center gap-1 font-sans text-[11px] font-medium text-cobalt hover:underline"
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                        Undo
+                      </button>
+                    )}
+                    {canRedo(e) && (
+                      <button
+                        type="button"
+                        onClick={() => onRedo(e.id)}
+                        className="inline-flex items-center gap-1 font-sans text-[11px] font-medium text-cobalt hover:underline"
+                      >
+                        <RotateCw className="h-3 w-3" />
+                        Redo
+                      </button>
+                    )}
+                  </div>
                 )}
               </li>
             );

@@ -13,10 +13,12 @@ const NAVIGATION =
 const EDIT_START =
   /^(make|change|set|add|remove|delete|drop|rename|replace|rewrite|reword|shorten|bold|unbold|italicize|italicise|underline|increase|decrease|enlarge|shrink|move|put|insert|align|center|centre|highlight|swap|update|write|fix|turn|colou?r|use|give|resize|edit|retitle|capitalize|split|merge|clear|erase|bump|tighten)\b/i;
 const UNDO_EDIT = /^(undo|revert|reverse)\b.*\b(edit|change)\b/i;
+const REDO_EDIT = /^(redo|re-do|reapply|re-apply|bring back)\b.*\b(edit|change)\b|^redo( that| it)?$/i;
 
 export type HeardIntent =
   | { kind: "edit"; command: string }
   | { kind: "undo-edit"; command: string }
+  | { kind: "redo-edit"; command: string }
   | { kind: "armed" }
   | null;
 
@@ -35,6 +37,7 @@ export function parseHeard(heard: string, armed: boolean): HeardIntent {
   command = command.replace(/^[\s,.:!?-]+/, "").replace(LEAD_IN, "").trim();
   if (!command) return { kind: "armed" };
   if (UNDO_EDIT.test(command)) return { kind: "undo-edit", command };
+  if (REDO_EDIT.test(command.replace(/[.!]+$/, ""))) return { kind: "redo-edit", command };
   if (NAVIGATION.test(command) || !EDIT_START.test(command)) return null;
   return { kind: "edit", command: command.replace(/[.!]+$/, "") };
 }

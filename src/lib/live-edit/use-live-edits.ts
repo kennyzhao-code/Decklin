@@ -23,6 +23,10 @@ export interface LiveEditEntry {
   error?: string;
   /** The slide before this edit, for undo. */
   before?: PitchSlide;
+  /** The slide right after this edit, for redo. */
+  after?: PitchSlide;
+  /** False once a newer edit lands on the same slide after this one was undone. */
+  redoable?: boolean;
   ms?: number;
 }
 
@@ -39,7 +43,7 @@ const restorePatch = (before: PitchSlide, current: PitchSlide | undefined): Part
 /**
  * Live slide editing for Practice mode: "Decklin, <edit>" (or typed text) goes to
  * /api/edit-slide, the returned ops are applied to the slide that was on screen, and each
- * request becomes an entry in a feed with undo.
+ * request becomes an entry in a feed with undo and redo.
  */
 export function useLiveEdits() {
   const podium = usePodium();
@@ -117,7 +121,17 @@ export function useLiveEdits() {
         latest.current.updateSlide(entry.deckId, entry.slideId, patch);
         setLastAppliedAt(Date.now());
         const summary = converted ? `Made the slide freeform, then: ${edit.summary}` : edit.summary;
-        patchEntry(entry.id, { status: "applied", summary, before, ms });
+        const after = { ...before, ...patch } as PitchSlide;
+        // A new edit on this slide ends the redo chain of edits undone before it, as in any editor.
+        setEntries((list) =>
+          list.map((x) =>
+            x.id === entry.id
+              ? { ...x, status: "applied", summary, before, after, ms }
+              : x.slideId === entry.slideId && x.status === "undone"
+              ? { ...x, redoable: false }
+              : x
+          )
+        );
       } catch (e) {
         patchEntry(entry.id, { status: "failed", error: e instanceof Error ? e.message : "Edit failed." });
       }
@@ -133,7 +147,19 @@ export function useLiveEdits() {
       ?.slides.find((s) => s.id === entry.slideId);
     latest.current.updateSlide(entry.deckId, entry.slideId, restorePatch(entry.before, current));
     setLastAppliedAt(Date.now());
-    patchEntry(id, { status: "undone" });
+    patchEntry(id, { status: "undone", redoable: true });
+  }, []);
+
+  /** Re-apply an undone edit. Only the next edit in that slide's undo chain can be redone. */
+  const redo = useCallback((id: string) => {
+    const entry = entriesRef.current.find((e) => e.id === id);
+    if (!entry?.after || !canRedo(entriesRef.current, entry)) return;
+    const current = latest.current.decks
+      .find((d) => d.id === entry.deckId)
+      ?.slides.find((s) => s.id === entry.slideId);
+    latest.current.updateSlide(entry.deckId, entry.slideId, restorePatch(entry.after, current));
+    setLastAppliedAt(Date.now());
+    patchEntry(id, { status: "applied" });
   }, []);
 
   // Voice: VoiceBridge forwards each transcript; act on "Decklin, <edit>".
@@ -148,19 +174,42 @@ export function useLiveEdits() {
       } else if (intent.kind === "undo-edit") {
         const last = entriesRef.current.find((x) => x.status === "applied");
         if (last) undo(last.id);
+      } else if (intent.kind === "redo-edit") {
+        // The slide most recently undone on, then that slide's next redo.
+        const recent = entriesRef.current.find((x) => x.status === "undone" && x.redoable);
+        const target = recent && entriesRef.current.find((x) => x.slideId === recent.slideId && canRedo(entriesRef.current, x));
+        if (target) redo(target.id);
       } else {
         run(intent.command, "voice");
       }
     };
     window.addEventListener(HEARD_EVENT, onHeard);
     return () => window.removeEventListener(HEARD_EVENT, onHeard);
-  }, [run, undo]);
+  }, [run, undo, redo]);
 
-  return { entries, run, undo, lastAppliedAt, canUndo: (e: LiveEditEntry) => canUndo(entries, e) };
+  return {
+    entries,
+    run,
+    undo,
+    redo,
+    lastAppliedAt,
+    canUndo: (e: LiveEditEntry) => canUndo(entries, e),
+    canRedo: (e: LiveEditEntry) => canRedo(entries, e),
+  };
 }
 
 function canUndo(entries: LiveEditEntry[], entry: LiveEditEntry) {
   if (entry.status !== "applied" || !entry.before) return false;
   // Entries are newest first: the first applied one for this slide is the only undoable one.
   return entries.find((e) => e.slideId === entry.slideId && e.status === "applied")?.id === entry.id;
+}
+
+function canRedo(entries: LiveEditEntry[], entry: LiveEditEntry) {
+  if (entry.status !== "undone" || !entry.after || !entry.redoable) return false;
+  // Newest first: the undone entries above this slide's newest applied edit form its redo
+  // chain, and the one closest to that applied edit (the oldest undone) is redone first.
+  const slide = entries.filter((e) => e.slideId === entry.slideId && (e.status === "applied" || e.status === "undone"));
+  const firstApplied = slide.findIndex((e) => e.status === "applied");
+  const chain = (firstApplied === -1 ? slide : slide.slice(0, firstApplied)).filter((e) => e.status === "undone" && e.redoable);
+  return chain[chain.length - 1]?.id === entry.id;
 }
