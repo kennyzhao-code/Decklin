@@ -35,7 +35,7 @@ export interface SessionRecorder {
    * captured. `executed` is what the voice lane acted on this session, used to
    * mark instructions that the text rules alone would have missed.
    */
-  finish: (actions: SessionAction[], executed?: string[]) => string | null;
+  finish: (actions: SessionAction[], executed?: string[], titles?: string[]) => string | null;
 }
 
 const newId = () =>
@@ -180,7 +180,7 @@ export function useSessionRecorder(input: SessionRecorderInput): SessionRecorder
     // deckId/deckTitle changes mid-session would mean a different deck entirely.
   }, [active, backend, deckId, deckTitle]);
 
-  const finish = useCallback((actions: SessionAction[], executed: string[] = []): string | null => {
+  const finish = useCallback((actions: SessionAction[], executed: string[] = [], titles: string[] = []): string | null => {
     const record = session.current;
     transcriber.current?.stop();
     if (!record || record.utterances.length === 0) return null;
@@ -188,6 +188,9 @@ export function useSessionRecorder(input: SessionRecorderInput): SessionRecorder
     record.actions = actions;
     const open = record.slideSpans[record.slideSpans.length - 1];
     if (open && open.to === null) open.to = Date.now() - startedAt.current;
+    // Slide titles as they are now: a title fixed by voice mid-pitch shows fixed in the notes.
+    for (const u of record.utterances) u.slideTitle = titles[u.slideIndex] ?? u.slideTitle;
+    for (const s of record.slideSpans) s.slideTitle = titles[s.slideIndex] ?? s.slideTitle;
 
     // Ground truth beats pattern matching: a sentence the app acted on was
     // addressed to it, even when the wake word came through mangled.

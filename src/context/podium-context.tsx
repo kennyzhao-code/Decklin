@@ -67,6 +67,8 @@ interface PodiumContextValue {
   updateDeckMeta: (deckId: string, patch: Partial<Pick<PitchDeck, "title" | "occasion">>) => void;
   deleteDeck: (deckId: string) => void;
   duplicateDeck: (deckId: string) => PitchDeck | null;
+  /** Put the built-in pitch deck back as shipped (its practice-slide mistakes return). */
+  resetPitchDeck: () => void;
   // Slide CRUD
   currentSlideIndex: number;
   setCurrentSlideIndex: (idx: number) => void;
@@ -269,6 +271,10 @@ export function PodiumProvider({ children }: { children: React.ReactNode }) {
     },
     [activeDeckId]
   );
+
+  const resetPitchDeck = useCallback(() => {
+    setDecks((prev) => prev.map((d) => (d.id === DECKLIN_PITCH_DECK.id ? DECKLIN_PITCH_DECK : d)));
+  }, []);
 
   const duplicateDeck = useCallback(
     (deckId: string) => {
@@ -803,6 +809,7 @@ export function PodiumProvider({ children }: { children: React.ReactNode }) {
         updateDeckMeta,
         deleteDeck,
         duplicateDeck,
+        resetPitchDeck,
         currentSlideIndex,
         setCurrentSlideIndex,
         addSlide,

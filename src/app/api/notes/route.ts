@@ -52,7 +52,11 @@ export async function POST(request: Request) {
     })
     .join("\n");
 
-  const res = await fetch("https://api.anthropic.com/v1/messages", {
+  // A hung call would leave "Writing up the session…" on screen forever.
+  let res: Response;
+  try {
+    res = await fetch("https://api.anthropic.com/v1/messages", {
+    signal: AbortSignal.timeout(45_000),
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -73,9 +77,13 @@ export async function POST(request: Request) {
       ],
     }),
   });
+  } catch {
+    return NextResponse.json({ error: "Writing the notes took too long. Reload to try again." }, { status: 504 });
+  }
 
   if (!res.ok) {
-    return NextResponse.json({ error: `Anthropic request failed: ${await res.text()}` }, { status: 502 });
+    // Status only: the raw API message can carry request details.
+    return NextResponse.json({ error: `Notes request failed (${res.status}).` }, { status: 502 });
   }
 
   const payload = await res.json();
@@ -91,6 +99,19 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Model returned malformed JSON." }, { status: 502 });
   }
 
-  const notes: SessionNotes = { ...parsed, generatedAt: new Date().toISOString() };
+  // Every field the page reads must exist: a reply missing one array used to blank the notes page
+  // (and the home page) for that session from then on.
+  const p = parsed as Partial<Omit<SessionNotes, "generatedAt">>;
+  const list = <T,>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
+  const notes: SessionNotes = {
+    summary: typeof p.summary === "string" ? p.summary : "",
+    bySlide: list<SessionNotes["bySlide"][number]>(p.bySlide).filter((s) => Array.isArray(s?.points)),
+    questions: list(p.questions),
+    objections: list(p.objections),
+    commitments: list(p.commitments),
+    decisions: list(p.decisions),
+    emailDraft: { subject: String(p.emailDraft?.subject ?? ""), body: String(p.emailDraft?.body ?? "") },
+    generatedAt: new Date().toISOString(),
+  };
   return NextResponse.json(notes);
 }

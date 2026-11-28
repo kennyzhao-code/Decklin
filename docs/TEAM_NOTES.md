@@ -48,8 +48,8 @@ Everything from the presenter's voice to a change on screen:
 ### Frontend: the web app
 The real deck UI. The voice side only needs the web app to speak the WebSocket contract in
 [plan section 8](ARCHITECTURE_PLAN.md#8-web-app-contract-for-the-frontend-owner):
-receive `cmd` messages, render them, and report state. `voice/stage-manager/deck.html` is a
-throwaway stand-in that already speaks a simplified version of it. Use it as a reference, and
+receive `cmd` messages, render them, and report state. (Built: `src/components/stage/voice-bridge.tsx`.)
+`voice/stage-manager/deck.html` is the original throwaway stand-in. Use it as a reference, and
 replace it.
 
 ## Web app: Decklin (repo root)

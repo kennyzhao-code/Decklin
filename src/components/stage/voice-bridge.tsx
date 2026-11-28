@@ -12,7 +12,7 @@
 // Shows nothing unless voice is offline or a command failed (one dim line, bottom-right).
 import { useEffect, useRef, useState } from "react";
 import { usePodium } from "@/context/podium-context";
-import { WAKE } from "@/lib/voice/addressed";
+import { classifyUtterance } from "@/lib/voice/addressed";
 import type { useLiveEdits } from "@/lib/live-edit/use-live-edits";
 
 const STAGE_WS = process.env.NEXT_PUBLIC_STAGE_WS ?? "ws://127.0.0.1:4317/ws";
@@ -69,7 +69,9 @@ export function VoiceBridge({ edits = null, roomSpeech = null }: { edits?: Retur
   };
   /** Send a finished phrase to the server; glow if it was addressed to Decklin. */
   const sendHeard = (text: string) => {
-    if (WAKE.test(text)) startGlow(text.replace(WAKE, "").replace(/[\s,.:!?-]/g, "") ? 2500 : 4000);
+    // Only speech addressed to Decklin glows; "with Decklin you never touch the keyboard" doesn't.
+    const c = classifyUtterance(text);
+    if (c.addressed) startGlow(c.kind === "wake-only" ? 4000 : 2500);
     send({ type: "heard", text });
   };
 
@@ -81,7 +83,7 @@ export function VoiceBridge({ edits = null, roomSpeech = null }: { edits?: Retur
 
   // Voice edits ("Decklin, make the title bold"): the server decides what is an edit and forwards
   // it; Andy's live-edit engine (useLiveEdits -> /api/edit-slide) makes the change, keeps the undo/
-  // redo history and, in Practice, the feed. One engine for typed and spoken edits in both modes.
+  // redo history and the Live edits sidebar. One engine for typed and spoken edits.
   const editsRef = useRef(edits);
   editsRef.current = edits;
 
@@ -175,7 +177,7 @@ export function VoiceBridge({ edits = null, roomSpeech = null }: { edits?: Retur
 
   // Chrome runs one speech recognition session per browser, so two recognizers knock each other out.
   // While Present's room recorder runs, the wake lane reads its finished sentences instead of
-  // listening itself; our own recognizer only runs where there's no recorder (Practice, recording
+  // listening itself; our own recognizer only runs where there's no recorder (recording
   // off) or the recorder's Chrome fallback has died.
   const useRoom = roomSpeech !== null && !(roomSpeech.status === "failed" && roomSpeech.backend === "webspeech");
   const forwarded = useRef(new Set<string>());
