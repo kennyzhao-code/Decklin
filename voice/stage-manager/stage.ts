@@ -174,6 +174,10 @@ function mediaEnded() {
 
 export const notifyPage = (msg: unknown) => broadcast(msg);
 
+// Always-on transcripts from the page's own speech recognition ({type:"heard"}); server.ts decides.
+let onHeard: (text: string) => void = () => {};
+export const setOnHeard = (fn: (text: string) => void) => { onHeard = fn; };
+
 function broadcast(msg: unknown) {
   const s = JSON.stringify(msg);
   for (const c of clients) c.send(s);
@@ -214,6 +218,7 @@ export function startStage(attempt = 0) {
             if (msg.type === "media_ended") return mediaEnded();
             if (msg.type === "hello") return setDeck(msg.deck);
             if (msg.type === "sync") return syncFromPage(msg.state);
+            if (msg.type === "heard") return onHeard(clip(msg.text, 300));
             if (msg.type === "cmd") dispatch(msg.cmd as Cmd, "keyboard");
           } catch (e) {
             ws.send(JSON.stringify({ type: "error", error: (e as Error).message }));

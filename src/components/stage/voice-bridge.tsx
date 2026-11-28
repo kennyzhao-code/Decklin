@@ -12,7 +12,18 @@ import { usePodium } from "@/context/podium-context";
 
 const STAGE_WS = process.env.NEXT_PUBLIC_STAGE_WS ?? "ws://127.0.0.1:4317/ws";
 
-type StageState = { slide: number; asset: string | null; media: "idle" | "playing" | "paused" };
+// The subset of the Web Speech API we use (not in TypeScript's DOM types).
+type SpeechRec = {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  onresult: ((e: { resultIndex: number; results: ArrayLike<{ isFinal: boolean } & ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: ((e: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  abort: () => void;
+};
+type StageState ={ slide: number; asset: string | null; media: "idle" | "playing" | "paused" };
 type ServerMessage = { type: string; state?: StageState; cmd?: { type: string } | null; heard?: string | null };
 
 export function VoiceBridge() {
@@ -75,6 +86,43 @@ export function VoiceBridge() {
   // already matches, e.g. right after we applied a voice command).
   useEffect(sendHello, [podium.activeDeck]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(sendSync, [podium.currentSlideIndex, podium.activeAssetId, podium.demoPlaying]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Always-on listening: while the mic is armed (Present mode arms it; L toggles it), Chrome's
+  // speech recognition hears the talk and sends each finished phrase to the server, which acts only
+  // on explicit commands ("…next slide", "pull up the metrics"). No shortcut or wake word needed.
+  // Note: Chrome sends this audio to Google for recognition.
+  useEffect(() => {
+    if (!podium.micListening) return;
+    const w = window as unknown as { SpeechRecognition?: new () => SpeechRec; webkitSpeechRecognition?: new () => SpeechRec };
+    const Recognition = w.SpeechRecognition ?? w.webkitSpeechRecognition;
+    if (!Recognition) return; // not Chrome: push-to-talk through VoiceOS still works
+    let active = true;
+    const rec = new Recognition();
+    rec.continuous = true;
+    rec.interimResults = false;
+    rec.lang = "en-US";
+    rec.onresult = (e) => {
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        if (e.results[i].isFinal) send({ type: "heard", text: e.results[i][0].transcript });
+      }
+    };
+    rec.onerror = (e) => { if (e.error === "not-allowed" || e.error === "service-not-allowed") active = false; };
+    // Chrome ends sessions after silence or about a minute: restart while still armed.
+    rec.onend = () => { if (active) setTimeout(() => { if (active) try { rec.start(); } catch {} }, 250); };
+    try { rec.start(); } catch {}
+    return () => { active = false; rec.abort(); };
+  }, [podium.micListening]);
+
+  // L mutes/unmutes always-on listening.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = document.activeElement?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key.toLowerCase() === "l") latest.current.setMicListening(!latest.current.micListening);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   return null;
 }

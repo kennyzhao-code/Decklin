@@ -1,7 +1,7 @@
 // Stage Manager: VoiceOS integration (MCP over stdio, no dependencies).
 // VoiceOS spawns this; it also starts the deck page at http://127.0.0.1:4317.
 // stdout is the protocol channel: never print anything else to it.
-import { type Cmd, deck, dispatch, log, norm, notifyPage, pageConnected, startStage, state, summary } from "./stage";
+import { type Cmd, deck, dispatch, log, norm, notifyPage, pageConnected, setOnHeard, startStage, state, summary } from "./stage";
 
 const manifest = await Bun.file(`${import.meta.dir}/voiceos.integration.json`).json();
 
@@ -85,8 +85,10 @@ function transcriptHook(p: { transcript?: string }) {
   // Handled with no responseText and no view = VoiceOS says nothing and shows nothing (suppressResponse).
   // The screen change is the answer; a failure flashes on the deck instead of being spoken.
   if (cmd) {
+    if (isDuplicate(cmd, "hook")) return { decision: "handled" }; // the ambient lane already did it
     try {
       dispatch(cmd, "hook", heard);
+      remember(cmd, "hook");
     } catch (e) {
       notifyPage({ type: "error", error: (e as Error).message, heard });
     }
@@ -98,6 +100,47 @@ function transcriptHook(p: { transcript?: string }) {
   }
   return { additionalContext: context() };
 }
+
+// ---- Ambient lane: the page's always-on speech recognition hears the whole talk ----
+// Much stricter than the hook, which only hears deliberate push-to-talk turns: never calls the
+// agent, whole phrase or last clause only, no bare words, state checks, cooldown, silent failures.
+let lastAction = { key: "", t: 0, source: "" };
+let lastAmbient = 0;
+// Chrome and VoiceOS can both hear one "next slide": do the same action only once within 2.5 s.
+const isDuplicate = (cmd: Cmd, source: string) =>
+  lastAction.key === JSON.stringify(cmd) && lastAction.source !== source && Date.now() - lastAction.t < 2500;
+const remember = (cmd: Cmd, source: string) => { lastAction = { key: JSON.stringify(cmd), t: Date.now(), source }; };
+
+// Rules for speech that wasn't addressed to us: "Next, I want to cover pricing", "and that's it",
+// "our go-to-market plan", "we'll continue to grow" must not change the screen.
+function ambientOk(cmd: Cmd, s: string): boolean {
+  switch (cmd.type) {
+    case "NEXT": return /\b(slide|one)\b/.test(s); // "next slide", "next one"; not bare "next"/"continue"
+    case "PREV": return /\b(slide|one|go back)\b/.test(s);
+    case "CLOSE": return !!state.asset && !/^that's /.test(s);
+    case "MEDIA": return cmd.action === "pause" ? state.media === "playing" : /\b(demo|video)\b/.test(s);
+    case "GOTO": return /\bslide\b/.test(s) || /^(jump|skip|flip)\b/.test(s);
+    case "OPEN": case "UNDO": return true; // explicit verbs + an exact asset name / "undo"
+  }
+}
+
+function ambient(heard: string) {
+  if (!pageConnected()) return;
+  const clauses = heard.split(/[,.;!?]+/).map(clean).filter(Boolean);
+  let cmd: Cmd | null = null;
+  for (const c of [clean(heard), clauses.at(-1) ?? ""]) {
+    const m = c ? matchFixed(c) : null;
+    if (m && ambientOk(m, c)) { cmd = m; break; }
+  }
+  if (!cmd) return log("ambient_ignored", { heard });
+  const why = state.media === "playing" && !(cmd.type === "CLOSE" || cmd.type === "UNDO" || (cmd.type === "MEDIA" && cmd.action === "pause"))
+    ? "demo playing" : Date.now() - lastAmbient < 1500 ? "cooldown" : isDuplicate(cmd, "ambient") ? "duplicate" : null;
+  if (why) return log("ambient_blocked", { heard, why });
+  lastAmbient = Date.now();
+  remember(cmd, "ambient");
+  try { dispatch(cmd, "ambient", heard); } catch (e) { log("ambient_failed", { heard, error: String(e) }); }
+}
+setOnHeard(ambient);
 
 // ---- Tools ----
 function callTool(name: string, a: Record<string, any>): unknown {
