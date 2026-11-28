@@ -1,0 +1,20 @@
+{
+  "name": "decklin-demo-video",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "capture": "node capture.mjs",
+    "studio": "remotion studio index.tsx",
+    "render": "remotion render index.tsx DecklinDemo out/decklin-demo.mp4 --codec=h264 --concurrency=4"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.547",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "remotion": "4.0.547"
+  },
+  "devDependencies": {
+    "playwright-core": "1.65.1"
+  }
+}
