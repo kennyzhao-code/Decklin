@@ -20,6 +20,8 @@ const MISHEARS: Array<[RegExp, string]> = [
   [/\b(next|previous|last|the) (line|lines|light|side|slice)\b/g, "$1 slide"],
   // Deepgram (numerals/smart_format) writes digits where Chrome writes words.
   [/\b1st\b/g, "first"],
+  // Chrome writes "Excel" as "XL" (live test: "Decklin, open XL").
+  [/\bxl\b/g, "excel"],
   [/\b(next|back|go back) 1\b/g, "$1 one"],
 ];
 
@@ -37,7 +39,8 @@ const PATTERNS: Array<[RegExp, (m: RegExpMatchArray) => Cmd]> = [
   // A bare "go back" while the sheet or demo is up means back to the slides.
   [/^go back$/, () => (state.asset ? { type: "CLOSE" } : { type: "PREV" })],
   [/^((go to )?(the )?previous( slide)?|go back (a slide|one( slide)?)|back one( slide)?)$/, () => ({ type: "PREV" })],
-  [/^(go |jump |skip )?(to )?slide (number )?(\d+|one|two|three|four|five|six|seven|eight|nine|ten)$/, (m) => ({ type: "GOTO", slide: NUM[m[4]] ?? Number(m[4]) })],
+  // "go back to slide 2" too: it used to stop at "go back to slide" (= back to the slides).
+  [/^(go |jump |skip |head |come )?(back |ahead |forward )?(to )?slide (number )?(\d+|one|two|three|four|five|six|seven|eight|nine|ten)$/, (m) => ({ type: "GOTO", slide: NUM[m[5]] ?? Number(m[5]) })],
   // Live test: "go back to the first slide" was read as "go back" (previous slide).
   [/^((go|jump|skip|head) )?(back )?(to )?(the )?((first|opening) slide|beginning|start)$/, () => ({ type: "GOTO", slide: 1 })],
   [/^((go|jump|skip|head) )?(to )?(the )?(last|final) slide$/, () => ({ type: "GOTO", slide: deck.slides.length })],
@@ -303,6 +306,9 @@ const remember = (cmd: Cmd, heard: string, source: string) => {
 function resolvePrefix(command: string): Cmd | null {
   const words = clean(command).split(" ");
   for (let n = words.length - 1; n >= 2; n--) {
+    // "go back to <something we can't find>" is a destination we didn't understand, not "go back"
+    // (live test: "go back to yellow slide" went to the previous slide).
+    if (words[n] === "to") continue;
     const cmd = matchFixed(words.slice(0, n).join(" "));
     if (cmd) return cmd;
   }
