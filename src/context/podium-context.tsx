@@ -74,11 +74,8 @@ interface PodiumContextValue {
   addAsset: (deckId: string, asset: Omit<PitchAsset, "id">) => void;
   updateAsset: (deckId: string, assetId: string, patch: Partial<PitchAsset>) => void;
   removeAsset: (deckId: string, assetId: string) => void;
-  // Three.js animation triggers
+  // Three.js upload animation trigger
   uploadSignal: number;
-  routeTransitionKey: number;
-  bumpRouteTransition: (label?: string) => void;
-  routeTransitionLabel: string;
   // Live Present Mode & MCP Stage Tools
   micListening: boolean;
   setMicListening: (armed: boolean) => void;
@@ -115,8 +112,6 @@ export function PodiumProvider({ children }: { children: React.ReactNode }) {
   const [demoPlaying, setDemoPlaying] = useState<boolean>(false);
   const [micListening, setMicListening] = useState<boolean>(false);
   const [uploadSignal, setUploadSignal] = useState<number>(0);
-  const [routeTransitionKey, setRouteTransitionKey] = useState<number>(0);
-  const [routeTransitionLabel, setRouteTransitionLabel] = useState<string>("STUDIO");
   const [undoStack, setUndoStack] = useState<UndoSnapshot[]>([]);
   const [popupWindowOpen, setPopupWindowOpen] = useState<boolean>(false);
   const popupRef = useRef<Window | null>(null);
@@ -161,11 +156,6 @@ export function PodiumProvider({ children }: { children: React.ReactNode }) {
     setActiveAssetId(null);
     setDemoPlaying(false);
     setUndoStack([]);
-  }, []);
-
-  const bumpRouteTransition = useCallback((label = "WORKSPACE") => {
-    setRouteTransitionLabel(label);
-    setRouteTransitionKey((k) => k + 1);
   }, []);
 
   const appendCue = useCallback(
@@ -749,9 +739,6 @@ export function PodiumProvider({ children }: { children: React.ReactNode }) {
         updateAsset,
         removeAsset,
         uploadSignal,
-        routeTransitionKey,
-        bumpRouteTransition,
-        routeTransitionLabel,
         micListening,
         setMicListening,
         activeAssetId,

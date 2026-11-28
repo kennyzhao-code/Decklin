@@ -9,7 +9,7 @@ import { usePodium } from "@/context/podium-context";
 export function NavigationHeader() {
   const pathname = usePathname();
   const router = useRouter();
-  const { activeDeck, decks, bumpRouteTransition } = usePodium();
+  const { activeDeck, decks } = usePodium();
 
   // Hide workspace top bar when inside full-screen Present Mode
   if (pathname?.startsWith("/present")) {
@@ -18,9 +18,8 @@ export function NavigationHeader() {
 
   const inStudio = pathname?.startsWith("/studio");
 
-  const navigateWithShutter = (href: string, label: string) => {
+  const navigateTo = (href: string, label: string) => {
     if (pathname === href) return;
-    bumpRouteTransition(label);
     router.push(href);
   };
 
@@ -30,7 +29,7 @@ export function NavigationHeader() {
         {/* Application Identity */}
         <button
           type="button"
-          onClick={() => navigateWithShutter("/", "DECKS WORKSPACE")}
+          onClick={() => navigateTo("/", "DECKS WORKSPACE")}
           className="flex items-center gap-4 border-r border-ink px-6 text-left transition-colors hover:bg-paper-subtle"
         >
           <span className="inline-block h-4 w-4 bg-cobalt" />
@@ -48,7 +47,7 @@ export function NavigationHeader() {
         <nav className="flex items-stretch">
           <button
             type="button"
-            onClick={() => navigateWithShutter("/", "DECKS WORKSPACE")}
+            onClick={() => navigateTo("/", "DECKS WORKSPACE")}
             className={`flex items-center gap-2 border-r border-ink px-6 font-mono text-xs uppercase tracking-wider transition-colors ${
               pathname === "/"
                 ? "bg-ink text-white"
@@ -62,7 +61,7 @@ export function NavigationHeader() {
           <button
             type="button"
             onClick={() =>
-              navigateWithShutter(
+              navigateTo(
                 `/studio/${activeDeck.id}`,
                 `STUDIO // ${activeDeck.title}`
               )
@@ -95,7 +94,7 @@ export function NavigationHeader() {
           <Button
             variant="default"
             onClick={() =>
-              navigateWithShutter(
+              navigateTo(
                 `/present/${activeDeck.id}`,
                 "PRESENT MODE · MIC ARMED"
               )

@@ -61,7 +61,6 @@ export function DecksWorkspaceView() {
     deleteDeck,
     duplicateDeck,
     uploadSignal,
-    bumpRouteTransition,
   } = usePodium();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -87,19 +86,16 @@ export function DecksWorkspaceView() {
     setNewDeckOpen(false);
     setNewTitle("");
     setNewOccasion("");
-    bumpRouteTransition(`STUDIO // ${created.title}`);
     router.push(`/studio/${created.id}`);
   };
 
   const openStudio = (deckId: string, title: string) => {
     setActiveDeckId(deckId);
-    bumpRouteTransition(`STUDIO // ${title}`);
     router.push(`/studio/${deckId}`);
   };
 
   const launchPresent = (deckId: string) => {
     setActiveDeckId(deckId);
-    bumpRouteTransition("PRESENT MODE · MIC ARMED");
     router.push(`/present/${deckId}`);
   };
 

@@ -80,7 +80,6 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
     addAsset,
     removeAsset,
     uploadSignal,
-    bumpRouteTransition,
   } = usePodium();
 
   useEffect(() => {
@@ -243,7 +242,6 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
             variant="default"
             size="sm"
             onClick={() => {
-              bumpRouteTransition("PRESENT MODE · MIC ARMED");
               router.push(`/present/${activeDeck.id}`);
             }}
           >

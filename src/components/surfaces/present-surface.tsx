@@ -61,7 +61,6 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
     getStateSnapshot,
     interpretNaturalUtterance,
     lastCue,
-    bumpRouteTransition,
   } = usePodium();
 
   const [darkStage, setDarkStage] = useState(true);
@@ -90,7 +89,6 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
   const endSession = () => {
     closeAsset("Session ended");
     setMicListening(false);
-    bumpRouteTransition(`STUDIO // ${activeDeck.title}`);
     router.push(`/studio/${activeDeck.id}`);
   };
 
