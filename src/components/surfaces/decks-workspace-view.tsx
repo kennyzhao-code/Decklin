@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowUpRight, Copy, Maximize2, Mic, Pencil, Plus, Search, Trash2, Upload } from "lucide-react";
+import { ArrowUpRight, Copy, Maximize2, Pencil, Search, Trash2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NewDeckDialog } from "@/components/deck-creation/new-deck-dialog";
@@ -16,15 +16,6 @@ import { loadSessions, type SessionRecord } from "@/lib/session/types";
 /** Slides render at stage size and are scaled down, so a thumbnail looks exactly like Present. */
 const STAGE_W = 1280;
 const STAGE_H = 720;
-
-/** What a presenter can say: the voice side's real commands, as a quick reference. */
-const SAY = [
-  { phrase: "Decklin, next slide", does: "Move through the deck" },
-  { phrase: "Decklin, pull up the metrics", does: "Open a sheet over the slide" },
-  { phrase: "Decklin, open Excel", does: "Bring an open app forward" },
-  { phrase: "Decklin, make the title bold", does: "Edit the slide on screen" },
-  { phrase: "Decklin, undo", does: "Take back the last edit" },
-];
 
 export function DecksWorkspaceView() {
   const router = useRouter();
@@ -86,46 +77,17 @@ export function DecksWorkspaceView() {
             onDelete={() => deleteDeck(deck.id)}
           />
         ))}
-        <NewDeckDialog
-          trigger={
-            <button type="button" className={`${tileClass} flex-col gap-3`}>
-              <span className="grid h-10 w-10 place-items-center rounded-full bg-cobalt-soft text-cobalt transition-colors group-hover:bg-cobalt group-hover:text-white">
-                <Plus className="h-5 w-5" />
-              </span>
-              <span className="text-center">
-                <span className="block font-display text-[15px] font-semibold text-ink">New presentation</span>
-                <span className="mt-0.5 block text-xs text-ink-muted">Draft one from a brief or your files</span>
-              </span>
-            </button>
-          }
-        />
         <ImportTile onImport={importDeck} />
       </section>
 
-      <div className="mt-12 grid grid-cols-1 gap-8 lg:grid-cols-3">
+      <div className="mt-12">
         <RecentSessions />
-        <section aria-labelledby="say-heading" className="self-start overflow-hidden rounded-lg border border-rule bg-white">
-          <header className="flex items-center gap-2 border-b border-rule px-5 py-3.5">
-            <Mic className="h-4 w-4 text-cobalt" />
-            <h2 id="say-heading" className="font-display text-[15px] font-semibold text-ink">
-              Say it while you present
-            </h2>
-          </header>
-          <ul className="divide-y divide-rule-muted">
-            {SAY.map((s) => (
-              <li key={s.phrase} className="px-5 py-3">
-                <p className="text-sm font-medium text-ink">“{s.phrase}”</p>
-                <p className="mt-0.5 text-xs text-ink-muted">{s.does}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
       </div>
     </main>
   );
 }
 
-/** Shared look for the dashed "create" tiles, sized like a deck card. */
+/** The dashed import tile, sized like a deck card. */
 const tileClass =
   "group flex min-h-[248px] w-full items-center justify-center rounded-lg border border-dashed border-rule bg-paper-subtle/60 p-6 transition-colors hover:border-cobalt hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt focus-visible:ring-offset-2";
 
@@ -310,7 +272,7 @@ function RecentSessions() {
   }, []);
 
   return (
-    <section aria-labelledby="sessions-heading" className="lg:col-span-2">
+    <section aria-labelledby="sessions-heading">
       <div className="mb-3 flex items-baseline justify-between">
         <h2 id="sessions-heading" className="font-display text-lg font-semibold tracking-tight text-ink">
           Recent sessions

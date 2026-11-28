@@ -56,8 +56,7 @@ const ROLE_META: Record<SourceFileRole, { label: string; icon: React.ElementType
   media: { label: "Image", icon: ImageIcon },
 };
 
-/** `trigger`: a custom element that opens the dialog (the decks grid uses a tile); defaults to a button. */
-export function NewDeckDialog({ trigger }: { trigger?: React.ReactElement } = {}) {
+export function NewDeckDialog() {
   const router = useRouter();
   const { importDeck, createDeck } = usePodium();
 
@@ -200,12 +199,10 @@ export function NewDeckDialog({ trigger }: { trigger?: React.ReactElement } = {}
       }}
     >
       <DialogTrigger asChild>
-        {trigger ?? (
-          <Button variant="default">
-            <Plus className="h-4 w-4" />
-            New presentation
-          </Button>
-        )}
+        <Button variant="default">
+          <Plus className="h-4 w-4" />
+          New presentation
+        </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
         {mode === "choose" && (
