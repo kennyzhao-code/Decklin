@@ -31,7 +31,14 @@ export function NavigationHeader() {
             onClick={() => navigateTo("/")}
             className="flex items-center gap-2.5 text-left"
           >
-            <span className="inline-block h-3.5 w-3.5 rounded-sm bg-cobalt" />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/decklin-logo.png"
+              alt=""
+              width={28}
+              height={28}
+              className="h-7 w-7 rounded-md"
+            />
             <span className="font-display text-base font-bold tracking-tight text-ink">
               Decklin
             </span>
