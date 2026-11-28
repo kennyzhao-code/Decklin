@@ -182,6 +182,9 @@ export const setOnHeard = (fn: (text: string) => void) => { onHeard = fn; };
 // The page reports when it's hidden/visible (e.g. behind Excel), so server.ts can track app switching.
 let onVisibility: (hidden: boolean) => void = () => {};
 export const setOnVisibility = (fn: (hidden: boolean) => void) => { onVisibility = fn; };
+// The page applied (or undid) a voice edit; `undoable` = how many edits it can still undo.
+let onEdited: (undoable: number) => void = () => {};
+export const setOnEdited = (fn: (undoable: number) => void) => { onEdited = fn; };
 
 function broadcast(msg: unknown) {
   const s = JSON.stringify(msg);
@@ -226,6 +229,7 @@ export function startStage(attempt = 0) {
             // Keep the END of long phrases: the wake word and command usually come last.
             if (msg.type === "heard") return onHeard(clip(msg.text, 4000).slice(-300));
             if (msg.type === "visibility") return onVisibility(msg.hidden === true);
+            if (msg.type === "edited") return onEdited(Math.max(0, Number(msg.undoable) || 0));
             if (msg.type === "cmd") dispatch(msg.cmd as Cmd, "keyboard");
           } catch (e) {
             ws.send(JSON.stringify({ type: "error", error: (e as Error).message }));

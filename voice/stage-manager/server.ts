@@ -1,7 +1,7 @@
 // Stage Manager: VoiceOS integration (MCP over stdio, no dependencies).
 // VoiceOS spawns this; it also starts the deck page at http://127.0.0.1:4317.
 // stdout is the protocol channel: never print anything else to it.
-import { type Cmd, deck, dispatch, log, norm, notifyPage, pageConnected, setOnHeard, setOnVisibility, startStage, state, summary } from "./stage";
+import { type Cmd, deck, dispatch, log, norm, notifyPage, pageConnected, setOnEdited, setOnHeard, setOnVisibility, startStage, state, summary } from "./stage";
 
 const manifest = await Bun.file(`${import.meta.dir}/voiceos.integration.json`).json();
 
@@ -157,6 +157,11 @@ function run(cmd: Cmd, source: string, heard: string) {
     if (back) return;
     // Any other deck command ("next slide") also brings the deck back first, then runs.
   }
+  if (cmd.type === "UNDO" && editsToUndo > 0) {
+    log("edit_undo_request", { source, heard });
+    return notifyPage({ type: "undo_edit", heard });
+  }
+  editsToUndo = 0;
   dispatch(cmd, source, heard);
 }
 
@@ -209,6 +214,10 @@ function transcriptHook(p: { transcript?: string }) {
     }
     return { decision: "handled" };
   }
+  if (EDIT_RE.test(said)) {
+    requestEdit(heard, "hook");
+    return { decision: "handled" };
+  }
   if (!COMMAND_WORD.test(said)) {
     log("hook_ignored", { heard });
     return { decision: "block", reason: "not a command" };
@@ -229,6 +238,18 @@ const WAKE = /\b(?:decklin|decklyn|declan|deck lin)\b(?!['’]s\b)/i;
 // must be the command word, so "Decklin lets you open any spreadsheet" doesn't flash.
 const STARTS_LIKE_COMMAND = /^(next|previous|back|open|show|pull|bring|close|play|pause|stop|resume|start|jump|skip|go|move|undo|switch|return|look|slide)\b/;
 const FILLER = /^(okay|ok|so|um|uh|alright|all right|please|hey|yeah|right)$/;
+
+// ---- Voice editing: "Decklin, change the headline to …" ----
+// Requests that start with an edit verb (after lead-ins like "can you" are cleaned off) go to the
+// page, which asks Claude for the change via /api/voice-edit and applies it to the current slide.
+// The voice server never sees the API key and never edits anything itself.
+const EDIT_RE = /^(change|make|rename|replace|add|remove|delete|update|set|rewrite|edit|put|insert|swap|drop|fix|shorten|retitle|reword|title)\b/;
+let editsToUndo = 0; // how many voice edits the page can undo; "undo" goes to the page while > 0
+setOnEdited((n) => { editsToUndo = n; log("edit_applied", { undoable: n }); });
+function requestEdit(text: string, source: string) {
+  log("edit_request", { source, text });
+  notifyPage({ type: "edit_request", text: text.slice(0, 300) });
+}
 let armedUntil = 0; // a bare "Decklin" was just heard: the next phrase is the command
 let lastAction = { said: "", cmd: "", t: 0, source: "" };
 // Chrome and VoiceOS can both hear one command: act once within 2.5 s. Same words OR same command:
@@ -290,6 +311,7 @@ function ambient(heard: string) {
     log("wake_ignored", { heard: command });
     // Looked like a command for us: say so quietly on the deck. Otherwise it was the product name
     // in a sentence ("this is Decklin, the voice-first way to present"): stay silent.
+    if (EDIT_RE.test(first) || EDIT_RE.test(clean(command))) return requestEdit(command, "wake");
     if (STARTS_LIKE_COMMAND.test(first)) notifyPage({ type: "error", error: `didn't catch “${command.slice(0, 40)}”`, heard: command });
     return;
   }
