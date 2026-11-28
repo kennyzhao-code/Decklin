@@ -95,7 +95,6 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const slideImageInputRef = useRef<HTMLInputElement>(null);
 
-  // Asset Registration Modal State
   const [assetDialogOpen, setAssetDialogOpen] = useState(false);
   const [assetKey, setAssetKey] = useState("");
   const [assetTitle, setAssetTitle] = useState("");
@@ -148,13 +147,10 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
   };
 
   return (
-    <main className="mx-auto max-w-[1520px] border-x border-b border-ink bg-white">
-      {/* Top Studio Subheader: Editable Deck Title + Mode Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-ink bg-paper-subtle px-6 py-3">
+    <main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 space-y-5">
+      {/* Top Deck Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-rule bg-white px-5 py-3">
         <div className="flex flex-wrap items-center gap-3">
-          <span className="bg-ink px-2 py-1 font-mono text-[10px] uppercase tracking-widest text-white">
-            STUDIO
-          </span>
           <input
             type="text"
             value={activeDeck.title}
@@ -162,7 +158,7 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
               updateDeckMeta(activeDeck.id, { title: e.target.value })
             }
             aria-label="Deck title"
-            className="border border-transparent bg-transparent px-2 py-1 font-display text-xl font-bold text-ink hover:border-rule-muted focus:border-cobalt focus:bg-white focus:outline-none"
+            className="rounded-md border border-transparent px-2 py-1 font-display text-lg font-bold text-ink hover:border-rule focus:border-cobalt focus:outline-none"
           />
           <input
             type="text"
@@ -171,7 +167,7 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
               updateDeckMeta(activeDeck.id, { occasion: e.target.value })
             }
             aria-label="Deck context"
-            className="border border-transparent bg-transparent px-2 py-1 font-mono text-xs text-ink-muted hover:border-rule-muted focus:border-cobalt focus:bg-white focus:outline-none"
+            className="rounded-md border border-transparent px-2 py-1 font-sans text-sm text-ink-muted hover:border-rule focus:border-cobalt focus:outline-none"
           />
         </div>
 
@@ -180,15 +176,15 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
             <DialogTrigger asChild>
               <Button variant="outline" size="sm">
                 <Upload className="h-3.5 w-3.5" />
-                Import Deck File
+                Import file
               </Button>
             </DialogTrigger>
             <DialogContent>
               <DialogHeader>
-                <DialogTitle>Import Prebuilt Presentation</DialogTitle>
+                <DialogTitle>Import presentation</DialogTitle>
                 <DialogDescription>
-                  Upload `.md`, `.html`, `.json`, `.pdf`, or slide images into a
-                  new workspace deck.
+                  Upload Markdown, HTML, JSON, PDF, or slide images into a new
+                  deck.
                 </DialogDescription>
               </DialogHeader>
               <UploadIngestionCanvas
@@ -215,7 +211,7 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
                   }
                 }}
                 onClick={() => fileInputRef.current?.click()}
-                className="cursor-pointer border border-dashed border-ink bg-paper-subtle p-6 text-center font-mono text-xs uppercase hover:border-cobalt hover:bg-white"
+                className="cursor-pointer rounded-md border border-dashed border-rule bg-paper-subtle p-5 text-center font-sans text-sm text-ink-muted hover:border-cobalt hover:bg-white hover:text-ink"
               >
                 <input
                   ref={fileInputRef}
@@ -233,7 +229,7 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
                     }
                   }}
                 />
-                Drop file(s) here or click to select
+                Drop file(s) here or click to browse
               </div>
             </DialogContent>
           </Dialog>
@@ -246,18 +242,18 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
             }}
           >
             <Mic className="h-3.5 w-3.5" />
-            Present from Slide {activeSlide?.code ?? "01"}
+            Present
           </Button>
         </div>
       </div>
 
-      {/* 3-PANE STUDIO LAYOUT: 3-COL FILMSTRIP | 6-COL CANVAS & EDITOR | 3-COL ASSET REGISTRY */}
-      <div className="grid grid-cols-1 lg:grid-cols-12">
-        {/* PANE 1 (3 COLS): SLIDE SEQUENCE FILMSTRIP */}
-        <aside className="border-b border-ink p-4 lg:col-span-3 lg:border-b-0 lg:border-r space-y-4">
+      {/* 3-Pane Studio Layout */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
+        {/* Pane 1: Slides List */}
+        <aside className="rounded-lg border border-rule bg-white p-4 lg:col-span-3 space-y-3">
           <div className="flex items-center justify-between">
-            <span className="font-mono text-xs font-semibold uppercase tracking-wider">
-              SLIDES ({activeDeck.slides.length})
+            <span className="font-sans text-sm font-semibold text-ink">
+              Slides ({activeDeck.slides.length})
             </span>
             <Button
               variant="outline"
@@ -265,11 +261,11 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
               onClick={() => addSlide(activeDeck.id)}
             >
               <Plus className="h-3.5 w-3.5" />
-              Slide
+              Add slide
             </Button>
           </div>
 
-          <div className="divide-y divide-ink border border-ink">
+          <div className="space-y-2">
             {activeDeck.slides.map((slide, idx) => {
               const selected = idx === currentSlideIndex;
               const linked = activeDeck.assets.find(
@@ -282,43 +278,39 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
                     setPreviewAssetId(null);
                     setCurrentSlideIndex(idx);
                   }}
-                  className={`cursor-pointer p-3 text-left transition-colors ${
+                  className={`cursor-pointer rounded-md border p-3 text-left transition-colors ${
                     selected
-                      ? "bg-ink text-white"
-                      : "bg-white text-ink hover:bg-paper-subtle"
+                      ? "border-cobalt bg-cobalt-soft/50"
+                      : "border-rule bg-white hover:bg-paper-subtle"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={`font-mono text-[11px] font-bold ${
-                        selected ? "text-cobalt" : "text-ink-muted"
-                      }`}
-                    >
+                    <span className="font-mono text-xs font-medium text-cobalt">
                       {slide.code} · {slide.section}
                     </span>
                     {linked && (
-                      <span className="bg-cobalt px-1.5 py-0.5 font-mono text-[9px] uppercase text-white">
+                      <span className="rounded-sm bg-cobalt px-1.5 py-0.5 font-sans text-[11px] font-medium text-white">
                         {linked.key}
                       </span>
                     )}
                   </div>
-                  <p className="mt-1 line-clamp-2 font-display text-sm font-semibold">
+                  <p className="mt-1 line-clamp-2 font-display text-sm font-semibold text-ink">
                     {slide.title}
                   </p>
 
                   {selected && (
                     <div
-                      className="mt-3 flex items-center gap-1 border-t border-[#2E2E2E] pt-2"
+                      className="mt-2.5 flex items-center gap-1 border-t border-rule pt-2"
                       onClick={(e) => e.stopPropagation()}
                     >
                       <button
                         type="button"
                         disabled={idx === 0}
                         onClick={() => moveSlide(activeDeck.id, slide.id, "up")}
-                        className="border border-[#3E3E3E] p-1 hover:border-cobalt disabled:opacity-30"
-                        title="Move Up"
+                        className="rounded-sm p-1 text-ink-muted hover:bg-white hover:text-ink disabled:opacity-30"
+                        title="Move up"
                       >
-                        <ArrowUp className="h-3 w-3" />
+                        <ArrowUp className="h-3.5 w-3.5" />
                       </button>
                       <button
                         type="button"
@@ -326,27 +318,27 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
                         onClick={() =>
                           moveSlide(activeDeck.id, slide.id, "down")
                         }
-                        className="border border-[#3E3E3E] p-1 hover:border-cobalt disabled:opacity-30"
-                        title="Move Down"
+                        className="rounded-sm p-1 text-ink-muted hover:bg-white hover:text-ink disabled:opacity-30"
+                        title="Move down"
                       >
-                        <ArrowDown className="h-3 w-3" />
+                        <ArrowDown className="h-3.5 w-3.5" />
                       </button>
                       <button
                         type="button"
                         onClick={() => duplicateSlide(activeDeck.id, slide.id)}
-                        className="border border-[#3E3E3E] p-1 hover:border-cobalt"
-                        title="Duplicate Slide"
+                        className="rounded-sm p-1 text-ink-muted hover:bg-white hover:text-ink"
+                        title="Duplicate slide"
                       >
-                        <Copy className="h-3 w-3" />
+                        <Copy className="h-3.5 w-3.5" />
                       </button>
                       {activeDeck.slides.length > 1 && (
                         <button
                           type="button"
                           onClick={() => deleteSlide(activeDeck.id, slide.id)}
-                          className="ml-auto border border-[#3E3E3E] p-1 hover:bg-cobalt"
-                          title="Delete Slide"
+                          className="ml-auto rounded-sm p-1 text-ink-muted hover:bg-white hover:text-destructive"
+                          title="Delete slide"
                         >
-                          <Trash2 className="h-3 w-3" />
+                          <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       )}
                     </div>
@@ -357,48 +349,47 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
           </div>
         </aside>
 
-        {/* PANE 2 (6 COLS): LIVE STAGE CANVAS + INLINE SLIDE AUTHORING FORM */}
-        <section className="border-b border-ink p-6 lg:col-span-6 lg:border-b-0 lg:border-r space-y-6">
+        {/* Pane 2: Preview & Editor */}
+        <section className="rounded-lg border border-rule bg-white p-5 lg:col-span-6 space-y-5">
           <div className="flex items-center justify-between">
-            <span className="font-mono text-xs font-semibold uppercase tracking-wider">
-              STAGE PREVIEW // SLIDE {activeSlide?.code}
+            <span className="font-sans text-sm font-semibold text-ink">
+              Slide {activeSlide?.code} preview
             </span>
-            <div className="flex items-center">
+            <div className="inline-flex rounded-md border border-rule bg-paper-subtle p-0.5">
               <button
                 type="button"
                 onClick={() => setCanvasView("2d")}
-                className={`border border-ink px-3 py-1 font-mono text-xs uppercase ${
+                className={`rounded-sm px-3 py-1 font-sans text-xs font-medium ${
                   canvasView === "2d"
-                    ? "bg-ink text-white"
-                    : "bg-white text-ink hover:bg-paper-subtle"
+                    ? "bg-white text-ink"
+                    : "text-ink-muted hover:text-ink"
                 }`}
               >
-                2D Slide Canvas
+                2D Slide
               </button>
               <button
                 type="button"
                 onClick={() => setCanvasView("3d")}
-                className={`border-y border-r border-ink px-3 py-1 font-mono text-xs uppercase ${
+                className={`rounded-sm px-3 py-1 font-sans text-xs font-medium ${
                   canvasView === "3d"
-                    ? "bg-cobalt text-white"
-                    : "bg-white text-ink hover:bg-paper-subtle"
+                    ? "bg-white text-ink"
+                    : "text-ink-muted hover:text-ink"
                 }`}
               >
-                3D Spatial Graph
+                3D View
               </button>
             </div>
           </div>
 
-          {/* Live Stage Preview */}
           {previewAsset ? (
-            <div className="min-h-[380px]">
+            <div className="min-h-[360px]">
               <AssetOverlayDrawer
                 asset={previewAsset}
                 onClose={() => setPreviewAssetId(null)}
               />
             </div>
           ) : canvasView === "3d" ? (
-            <div className="h-[380px] border border-ink">
+            <div className="h-[360px] overflow-hidden rounded-md border border-rule">
               <SpatialStageRig
                 slides={activeDeck.slides}
                 assets={activeDeck.assets}
@@ -410,7 +401,7 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
             </div>
           ) : (
             activeSlide && (
-              <div className="min-h-[380px]">
+              <div className="min-h-[360px]">
                 <SlideRenderer
                   slide={activeSlide}
                   totalSlides={activeDeck.slides.length}
@@ -424,36 +415,35 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
             )
           )}
 
-          {/* Direct Slide Content & Layout Editor */}
           {activeSlide && (
             <Tabs defaultValue="content" className="w-full">
               <TabsList>
-                <TabsTrigger value="content">Slide Content</TabsTrigger>
-                <TabsTrigger value="metrics">Callout Stats</TabsTrigger>
-                <TabsTrigger value="notes">Notes & AI Context</TabsTrigger>
+                <TabsTrigger value="content">Content</TabsTrigger>
+                <TabsTrigger value="metrics">Key figures</TabsTrigger>
+                <TabsTrigger value="notes">Speaker notes & cues</TabsTrigger>
               </TabsList>
 
               <TabsContent
                 value="content"
-                className="space-y-4 border border-ink bg-paper-subtle p-4"
+                className="space-y-4 rounded-md border border-rule bg-paper-subtle p-4"
               >
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <div className="space-y-1 text-left">
-                    <label className="font-mono text-[11px] uppercase">
-                      Section Header
+                  <div className="space-y-1.5 text-left">
+                    <label className="font-sans text-xs font-medium text-ink">
+                      Section label
                     </label>
                     <Input
                       value={activeSlide.section}
                       onChange={(e) =>
                         updateSlide(activeDeck.id, activeSlide.id, {
-                          section: e.target.value.toUpperCase(),
+                          section: e.target.value,
                         })
                       }
                     />
                   </div>
-                  <div className="space-y-1 text-left">
-                    <label className="font-mono text-[11px] uppercase">
-                      Slide Layout Type
+                  <div className="space-y-1.5 text-left">
+                    <label className="font-sans text-xs font-medium text-ink">
+                      Layout
                     </label>
                     <Select
                       value={activeSlide.layout}
@@ -467,22 +457,22 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="cover">COVER / OPENING</SelectItem>
-                        <SelectItem value="thesis">STANDARD BULLETS</SelectItem>
+                        <SelectItem value="cover">Cover / Opening</SelectItem>
+                        <SelectItem value="thesis">Standard bullets</SelectItem>
                         <SelectItem value="metrics-callout">
-                          BULLETS + METRICS
+                          Bullets + Key figures
                         </SelectItem>
                         <SelectItem value="html-artifact">
-                          CUSTOM HTML ARTIFACT
+                          HTML artifact
                         </SelectItem>
-                        <SelectItem value="image">IMAGE SLIDE</SelectItem>
+                        <SelectItem value="image">Image slide</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
                 </div>
 
-                <div className="space-y-1 text-left">
-                  <label className="font-mono text-[11px] uppercase">
+                <div className="space-y-1.5 text-left">
+                  <label className="font-sans text-xs font-medium text-ink">
                     Headline
                   </label>
                   <Input
@@ -495,8 +485,8 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
                   />
                 </div>
 
-                <div className="space-y-1 text-left">
-                  <label className="font-mono text-[11px] uppercase">
+                <div className="space-y-1.5 text-left">
+                  <label className="font-sans text-xs font-medium text-ink">
                     Subtitle
                   </label>
                   <Input
@@ -510,25 +500,25 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
                 </div>
 
                 {activeSlide.layout === "html-artifact" ? (
-                  <div className="space-y-1 text-left">
-                    <label className="font-mono text-[11px] uppercase">
-                      HTML Artifact Markup
+                  <div className="space-y-1.5 text-left">
+                    <label className="font-sans text-xs font-medium text-ink">
+                      HTML markup
                     </label>
                     <textarea
-                      rows={6}
+                      rows={5}
                       value={activeSlide.htmlSnippet ?? ""}
                       onChange={(e) =>
                         updateSlide(activeDeck.id, activeSlide.id, {
                           htmlSnippet: e.target.value,
                         })
                       }
-                      className="w-full border border-ink bg-white p-3 font-mono text-xs focus:border-cobalt focus:outline-none"
+                      className="w-full rounded-md border border-rule bg-white p-3 font-mono text-xs focus:border-cobalt focus:outline-none"
                     />
                   </div>
                 ) : activeSlide.layout === "image" ? (
-                  <div className="space-y-2 text-left">
-                    <label className="font-mono text-[11px] uppercase">
-                      Image URL or Local File
+                  <div className="space-y-1.5 text-left">
+                    <label className="font-sans text-xs font-medium text-ink">
+                      Image URL or upload
                     </label>
                     <div className="flex gap-2">
                       <Input
@@ -538,7 +528,7 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
                             imageUrl: e.target.value,
                           })
                         }
-                        placeholder="https://... or upload image"
+                        placeholder="https://..."
                       />
                       <input
                         ref={slideImageInputRef}
@@ -564,9 +554,9 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
                     </div>
                   </div>
                 ) : (
-                  <div className="space-y-1 text-left">
-                    <label className="font-mono text-[11px] uppercase">
-                      Bullet Points (One per line)
+                  <div className="space-y-1.5 text-left">
+                    <label className="font-sans text-xs font-medium text-ink">
+                      Bullet points (one per line)
                     </label>
                     <textarea
                       rows={4}
@@ -576,7 +566,7 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
                           bullets: e.target.value.split("\n"),
                         })
                       }
-                      className="w-full border border-ink bg-white p-3 font-sans text-sm focus:border-cobalt focus:outline-none"
+                      className="w-full rounded-md border border-rule bg-white p-3 font-sans text-sm focus:border-cobalt focus:outline-none"
                     />
                   </div>
                 )}
@@ -584,11 +574,11 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
 
               <TabsContent
                 value="metrics"
-                className="space-y-4 border border-ink bg-paper-subtle p-4"
+                className="space-y-3 rounded-md border border-rule bg-paper-subtle p-4"
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-mono text-xs uppercase">
-                    SLIDE CALLOUT FIGURES (MAX 3)
+                  <span className="font-sans text-xs font-medium text-ink">
+                    Callout figures (up to 3)
                   </span>
                   <Button
                     variant="outline"
@@ -598,13 +588,13 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
                       updateSlide(activeDeck.id, activeSlide.id, {
                         stats: [
                           ...(activeSlide.stats ?? []),
-                          { label: "METRIC", value: "100%", delta: "+10%" },
+                          { label: "Metric", value: "100%", delta: "+10%" },
                         ],
                       })
                     }
                   >
                     <Plus className="h-3.5 w-3.5" />
-                    Add Stat
+                    Add figure
                   </Button>
                 </div>
 
@@ -613,7 +603,7 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
                     <Input
                       className="col-span-4"
                       value={st.label}
-                      placeholder="LABEL"
+                      placeholder="Label"
                       onChange={(e) => {
                         const next = [...(activeSlide.stats ?? [])];
                         next[idx] = { ...next[idx], label: e.target.value };
@@ -623,7 +613,7 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
                     <Input
                       className="col-span-4"
                       value={st.value}
-                      placeholder="VALUE"
+                      placeholder="Value"
                       onChange={(e) => {
                         const next = [...(activeSlide.stats ?? [])];
                         next[idx] = { ...next[idx], value: e.target.value };
@@ -633,7 +623,7 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
                     <Input
                       className="col-span-3"
                       value={st.delta ?? ""}
-                      placeholder="DELTA"
+                      placeholder="Change"
                       onChange={(e) => {
                         const next = [...(activeSlide.stats ?? [])];
                         next[idx] = { ...next[idx], delta: e.target.value };
@@ -659,11 +649,11 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
 
               <TabsContent
                 value="notes"
-                className="space-y-4 border border-ink bg-paper-subtle p-4"
+                className="space-y-4 rounded-md border border-rule bg-paper-subtle p-4"
               >
-                <div className="space-y-1 text-left">
-                  <label className="font-mono text-[11px] uppercase">
-                    Topic Keywords (Comma-separated — used by `go_to_slide` intent)
+                <div className="space-y-1.5 text-left">
+                  <label className="font-sans text-xs font-medium text-ink">
+                    Topic keywords (comma-separated, helps voice jump to this slide)
                   </label>
                   <Input
                     value={activeSlide.topicKeywords.join(", ")}
@@ -675,12 +665,12 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
                           .filter(Boolean),
                       })
                     }
-                    placeholder="pricing, unit economics, q4 roadmap"
+                    placeholder="pricing, metrics, roadmap"
                   />
                 </div>
-                <div className="space-y-1 text-left">
-                  <label className="font-mono text-[11px] uppercase">
-                    Presenter Speaker Notes (Visible in Present HUD)
+                <div className="space-y-1.5 text-left">
+                  <label className="font-sans text-xs font-medium text-ink">
+                    Speaker notes
                   </label>
                   <textarea
                     rows={3}
@@ -690,7 +680,7 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
                         speakerNotes: e.target.value,
                       })
                     }
-                    className="w-full border border-ink bg-white p-3 font-sans text-sm focus:border-cobalt focus:outline-none"
+                    className="w-full rounded-md border border-rule bg-white p-3 font-sans text-sm focus:border-cobalt focus:outline-none"
                   />
                 </div>
               </TabsContent>
@@ -698,14 +688,13 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
           )}
         </section>
 
-        {/* PANE 3 (3 COLS): SLIDE CUE BINDING & DECK ASSET REGISTRY */}
-        <aside className="p-4 lg:col-span-3 space-y-6">
-          {/* Active Slide Asset Binding */}
+        {/* Pane 3: Linked Assets */}
+        <aside className="rounded-lg border border-rule bg-white p-4 lg:col-span-3 space-y-5">
           {activeSlide && (
-            <div className="border border-ink bg-paper-subtle p-4 space-y-3 text-left">
-              <span className="font-mono text-xs font-semibold uppercase tracking-wider text-ink">
-                SLIDE {activeSlide.code} BOUND ASSET
-              </span>
+            <div className="rounded-md border border-rule bg-paper-subtle p-3.5 space-y-2 text-left">
+              <label className="font-sans text-xs font-semibold text-ink">
+                Asset linked to slide {activeSlide.code}
+              </label>
               <Select
                 value={activeSlide.linkedAssetId ?? "none"}
                 onValueChange={(val) =>
@@ -718,49 +707,47 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
                   <SelectValue placeholder="None" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="none">NONE — SLIDE ONLY</SelectItem>
+                  <SelectItem value="none">None</SelectItem>
                   {activeDeck.assets.map((asset) => (
                     <SelectItem key={asset.id} value={asset.id}>
-                      {asset.key.toUpperCase()} ({asset.kind})
+                      {asset.title}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
               <p className="font-sans text-xs text-ink-muted">
-                Gives the AI agent slide-local context when resolving spoken
-                references like &ldquo;open the sheet&rdquo; or &ldquo;run the
-                demo&rdquo;.
+                Lets the assistant know which sheet or demo belongs to this
+                slide.
               </p>
             </div>
           )}
 
-          {/* Deck-Wide Asset & Browser Tab Registry */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <span className="font-mono text-xs font-semibold uppercase tracking-wider">
-                ASSETS & TABS ({activeDeck.assets.length})
+              <span className="font-sans text-sm font-semibold text-ink">
+                Deck assets ({activeDeck.assets.length})
               </span>
 
               <Dialog open={assetDialogOpen} onOpenChange={setAssetDialogOpen}>
                 <DialogTrigger asChild>
                   <Button variant="default" size="sm">
                     <Plus className="h-3.5 w-3.5" />
-                    Register
+                    Add asset
                   </Button>
                 </DialogTrigger>
                 <DialogContent>
                   <DialogHeader>
-                    <DialogTitle>Register Presentation Asset</DialogTitle>
+                    <DialogTitle>Add presentation asset</DialogTitle>
                     <DialogDescription>
-                      Map a spreadsheet, live demo URL, video, or external tab to
-                      natural spoken aliases.
+                      Link a spreadsheet, demo, video, or external tab so you
+                      can open it by voice.
                     </DialogDescription>
                   </DialogHeader>
                   <form onSubmit={handleRegisterAsset} className="space-y-4">
                     <div className="grid grid-cols-2 gap-3">
-                      <div className="space-y-1 text-left">
-                        <label className="font-mono text-[11px] uppercase">
-                          Asset Key
+                      <div className="space-y-1.5 text-left">
+                        <label className="font-sans text-xs font-medium text-ink">
+                          Short name
                         </label>
                         <Input
                           required
@@ -769,9 +756,9 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
                           placeholder="metrics"
                         />
                       </div>
-                      <div className="space-y-1 text-left">
-                        <label className="font-mono text-[11px] uppercase">
-                          Asset Type
+                      <div className="space-y-1.5 text-left">
+                        <label className="font-sans text-xs font-medium text-ink">
+                          Type
                         </label>
                         <Select
                           value={assetKind}
@@ -782,32 +769,32 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
                           </SelectTrigger>
                           <SelectContent>
                             <SelectItem value="spreadsheet">
-                              SPREADSHEET
+                              Spreadsheet
                             </SelectItem>
-                            <SelectItem value="demo">LIVE DEMO</SelectItem>
-                            <SelectItem value="web-tab">EXTERNAL URL</SelectItem>
-                            <SelectItem value="video">VIDEO FILE</SelectItem>
+                            <SelectItem value="demo">Live demo</SelectItem>
+                            <SelectItem value="web-tab">External URL</SelectItem>
+                            <SelectItem value="video">Video</SelectItem>
                           </SelectContent>
                         </Select>
                       </div>
                     </div>
 
-                    <div className="space-y-1 text-left">
-                      <label className="font-mono text-[11px] uppercase">
-                        Display Title
+                    <div className="space-y-1.5 text-left">
+                      <label className="font-sans text-xs font-medium text-ink">
+                        Display title
                       </label>
                       <Input
                         required
                         value={assetTitle}
                         onChange={(e) => setAssetTitle(e.target.value)}
-                        placeholder="Q4 Cohort Spreadsheet"
+                        placeholder="Q4 Operating Metrics"
                       />
                     </div>
 
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <div className="space-y-1 text-left">
-                        <label className="font-mono text-[11px] uppercase">
-                          Target URL
+                      <div className="space-y-1.5 text-left">
+                        <label className="font-sans text-xs font-medium text-ink">
+                          URL
                         </label>
                         <Input
                           value={assetUrl}
@@ -815,9 +802,9 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
                           placeholder="https://..."
                         />
                       </div>
-                      <div className="space-y-1 text-left">
-                        <label className="font-mono text-[11px] uppercase">
-                          Window Mode
+                      <div className="space-y-1.5 text-left">
+                        <label className="font-sans text-xs font-medium text-ink">
+                          How to open
                         </label>
                         <Select
                           value={assetOpenBehavior}
@@ -830,31 +817,31 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
                           </SelectTrigger>
                           <SelectContent>
                             <SelectItem value="overlay">
-                              IN-APP OVERLAY
+                              Inside this window
                             </SelectItem>
                             <SelectItem value="popup">
-                              CONTROLLED POPUP TAB
+                              Separate browser tab
                             </SelectItem>
                           </SelectContent>
                         </Select>
                       </div>
                     </div>
 
-                    <div className="space-y-1 text-left">
-                      <label className="font-mono text-[11px] uppercase">
-                        Spoken Trigger Phrases (Comma-separated)
+                    <div className="space-y-1.5 text-left">
+                      <label className="font-sans text-xs font-medium text-ink">
+                        Voice phrases (comma-separated)
                       </label>
                       <Input
                         value={assetAliases}
                         onChange={(e) => setAssetAliases(e.target.value)}
-                        placeholder="metrics, the numbers, cohort sheet"
+                        placeholder="metrics, the numbers, spreadsheet"
                       />
                     </div>
 
                     {assetKind === "spreadsheet" && (
-                      <div className="space-y-1 text-left">
-                        <label className="font-mono text-[11px] uppercase">
-                          Optional CSV Data (Renders native in-stage table)
+                      <div className="space-y-1.5 text-left">
+                        <label className="font-sans text-xs font-medium text-ink">
+                          Optional CSV data (renders inline table)
                         </label>
                         <textarea
                           rows={3}
@@ -863,14 +850,14 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
                           placeholder={
                             "Metric,Q1,Q2,Q3,Q4\nARR,$400K,$800K,$1.4M,$2.2M"
                           }
-                          className="w-full border border-ink bg-white p-2 font-mono text-xs focus:border-cobalt focus:outline-none"
+                          className="w-full rounded-md border border-rule bg-white p-2 font-mono text-xs focus:border-cobalt focus:outline-none"
                         />
                       </div>
                     )}
 
                     <DialogFooter>
                       <Button type="submit" variant="default">
-                        Save Asset
+                        Save asset
                       </Button>
                     </DialogFooter>
                   </form>
@@ -879,34 +866,36 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
             </div>
 
             {activeDeck.assets.length === 0 ? (
-              <div className="border border-dashed border-ink p-6 text-left font-sans text-xs text-ink-muted">
-                No assets registered for this deck yet. Click{" "}
-                <strong>Register</strong> to bind a Google Sheet, localhost demo,
-                or external browser tab.
+              <div className="rounded-md border border-dashed border-rule p-5 text-left font-sans text-xs text-ink-muted">
+                No assets linked yet. Add a spreadsheet, demo, or external link
+                to open it hands-free during your talk.
               </div>
             ) : (
-              <div className="divide-y divide-ink border border-ink">
+              <div className="space-y-2">
                 {activeDeck.assets.map((asset) => (
-                  <div key={asset.id} className="p-3 text-left space-y-2">
+                  <div
+                    key={asset.id}
+                    className="rounded-md border border-rule p-3 text-left space-y-2"
+                  >
                     <div className="flex items-center justify-between">
-                      <span className="font-mono text-xs font-bold text-cobalt">
+                      <span className="font-sans text-xs font-semibold text-cobalt">
                         {asset.key}
                       </span>
-                      <span className="border border-rule-muted px-1.5 py-0.5 font-mono text-[9px] uppercase text-ink-muted">
-                        {asset.openBehavior}
+                      <span className="rounded-sm bg-paper-subtle px-2 py-0.5 font-sans text-[11px] text-ink-muted">
+                        {asset.kind}
                       </span>
                     </div>
                     <p className="font-display text-sm font-semibold text-ink">
                       {asset.title}
                     </p>
-                    <p className="font-mono text-[10px] text-ink-muted">
-                      Aliases: {asset.voiceAliases.join(", ")}
+                    <p className="font-sans text-xs text-ink-muted">
+                      Triggers: {asset.voiceAliases.join(", ")}
                     </p>
                     <div className="flex items-center gap-2 pt-1">
                       <Button
                         variant="outline"
                         size="sm"
-                        className="h-7 px-2 text-[10px]"
+                        className="h-7 px-2.5 text-xs"
                         onClick={() => setPreviewAssetId(asset.id)}
                       >
                         <Eye className="h-3 w-3" />
@@ -915,10 +904,10 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="ml-auto h-7 px-2 text-[10px]"
+                        className="ml-auto h-7 px-2 text-xs"
                         onClick={() => removeAsset(activeDeck.id, asset.id)}
                       >
-                        <Trash2 className="h-3 w-3" />
+                        <Trash2 className="h-3.5 w-3.5" />
                       </Button>
                     </div>
                   </div>

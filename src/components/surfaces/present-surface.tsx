@@ -71,7 +71,6 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
   const [elapsed, setElapsed] = useState(0);
   const [utteranceInput, setUtteranceInput] = useState("");
 
-  // Sync route deckId and arm session microphone strictly while Present Mode is mounted
   useEffect(() => {
     if (deckId && decks.some((d) => d.id === deckId)) {
       setActiveDeckId(deckId);
@@ -93,7 +92,6 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
     router.push(`/studio/${activeDeck.id}`);
   };
 
-  // Keyboard shortcuts for presenter / stage debugging
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (
@@ -147,27 +145,27 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
     setUtteranceInput("");
   };
 
-  const shell = darkStage ? "bg-[#0A0A0A] text-white" : "bg-white text-ink";
-  const border = darkStage ? "border-[#262626]" : "border-ink";
+  const shell = darkStage ? "bg-[#0B0D11] text-white" : "bg-[#F8F9FB] text-ink";
+  const border = darkStage ? "border-[#262932]" : "border-rule";
 
   return (
     <div className={`flex min-h-screen w-full flex-col ${shell}`}>
       <VoiceBridge />
-      {/* TOP STAGE BAR */}
+      {/* Top Stage Bar */}
       <header
-        className={`flex h-14 shrink-0 items-center justify-between border-b ${border} px-6`}
+        className={`flex h-14 shrink-0 items-center justify-between border-b ${border} px-4 sm:px-6`}
       >
-        <div className="flex items-center gap-4">
-          <div className="flex items-center gap-2 bg-cobalt px-3 py-1 font-mono text-xs font-bold uppercase tracking-wider text-white">
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 rounded-md bg-cobalt px-3 py-1 font-sans text-xs font-medium text-white">
             <Mic className="h-3.5 w-3.5" />
-            <span>{micListening ? "MIC ARMED · LISTENING" : "STANDBY"}</span>
+            <span>{micListening ? "Mic active" : "Standby"}</span>
           </div>
 
-          <span className="font-display text-sm font-bold tracking-tight">
+          <span className="font-display text-sm font-semibold">
             {activeDeck.title}
           </span>
 
-          <span className="border border-current px-2 py-0.5 font-mono text-xs">
+          <span className="rounded-sm border border-current/20 px-2 py-0.5 font-mono text-xs opacity-75">
             {formatClock(elapsed)}
           </span>
         </div>
@@ -176,71 +174,71 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
           <button
             type="button"
             onClick={() => setViewMode((m) => (m === "grid" ? "slide" : "grid"))}
-            className={`inline-flex h-8 items-center gap-1.5 border px-2.5 font-mono text-[11px] uppercase ${
+            className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 font-sans text-xs font-medium ${
               viewMode === "grid"
                 ? "border-cobalt bg-cobalt text-white"
                 : `${border} hover:border-cobalt`
             }`}
           >
             <Grid className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Slides [G]</span>
+            <span className="hidden sm:inline">All slides</span>
           </button>
 
           <button
             type="button"
             onClick={() => setViewMode((m) => (m === "3d" ? "slide" : "3d"))}
-            className={`inline-flex h-8 items-center gap-1.5 border px-2.5 font-mono text-[11px] uppercase ${
+            className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 font-sans text-xs font-medium ${
               viewMode === "3d"
                 ? "border-cobalt bg-cobalt text-white"
                 : `${border} hover:border-cobalt`
             }`}
           >
             <Box className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">3D Rig</span>
+            <span className="hidden sm:inline">3D View</span>
           </button>
 
           <button
             type="button"
             onClick={() => setShowNotes((v) => !v)}
-            className={`inline-flex h-8 items-center gap-1.5 border px-2.5 font-mono text-[11px] uppercase ${
+            className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 font-sans text-xs font-medium ${
               showNotes
                 ? "border-cobalt bg-cobalt text-white"
                 : `${border} hover:border-cobalt`
             }`}
           >
             <StickyNote className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Notes [N]</span>
+            <span className="hidden sm:inline">Notes</span>
           </button>
 
           <button
             type="button"
             onClick={() => setShowMcpConsole((v) => !v)}
-            className={`inline-flex h-8 items-center gap-1.5 border px-2.5 font-mono text-[11px] uppercase ${
+            className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 font-sans text-xs font-medium ${
               showMcpConsole
                 ? "border-cobalt bg-cobalt text-white"
                 : `${border} hover:border-cobalt`
             }`}
           >
             <Code2 className="h-3.5 w-3.5" />
-            <span className="hidden md:inline">MCP State</span>
+            <span className="hidden md:inline">State</span>
           </button>
 
-          <div className="hidden items-center gap-2 px-2 font-mono text-[11px] uppercase lg:flex">
-            <span>Dark</span>
+          <div className="hidden items-center gap-2 px-2 font-sans text-xs lg:flex">
+            <span className="opacity-75">Dark stage</span>
             <Switch checked={darkStage} onCheckedChange={setDarkStage} />
           </div>
 
           <Button variant="default" size="sm" onClick={endSession}>
             <MicOff className="h-3.5 w-3.5" />
-            End Session
+            End session
           </Button>
         </div>
       </header>
 
-      {/* MAIN STAGE BODY */}
+      {/* Main Stage Body */}
       <div className="grid flex-1 grid-cols-1 lg:grid-cols-12">
         <div
-          className={`flex flex-col p-6 md:p-8 ${
+          className={`flex flex-col p-4 sm:p-6 md:p-8 ${
             showNotes || showMcpConsole ? "lg:col-span-8" : "lg:col-span-12"
           }`}
         >
@@ -256,16 +254,16 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
                       goToSlide(idx);
                       setViewMode("slide");
                     }}
-                    className={`border p-6 text-left transition-colors ${
+                    className={`rounded-lg border p-5 text-left transition-colors ${
                       active
                         ? "border-cobalt bg-cobalt text-white"
                         : `${border} hover:border-cobalt`
                     }`}
                   >
-                    <div className="font-mono text-xs uppercase opacity-80">
+                    <div className="font-mono text-xs opacity-75">
                       {s.code} · {s.section}
                     </div>
-                    <div className="mt-2 font-display text-lg font-bold">
+                    <div className="mt-1.5 font-display text-lg font-semibold">
                       {s.title}
                     </div>
                   </button>
@@ -273,7 +271,9 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
               })}
             </div>
           ) : viewMode === "3d" ? (
-            <div className={`flex-1 min-h-[480px] border ${border}`}>
+            <div
+              className={`flex-1 min-h-[480px] overflow-hidden rounded-lg border ${border}`}
+            >
               <SpatialStageRig
                 slides={activeDeck.slides}
                 assets={activeDeck.assets}
@@ -317,17 +317,16 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
           )}
         </div>
 
-        {/* OPTIONAL RIGHT SIDE PANEL: SPEAKER NOTES OR LIVE MCP STATE INSPECTOR */}
         {(showNotes || showMcpConsole) && (
           <aside
             className={`border-t ${border} p-6 lg:col-span-4 lg:border-l lg:border-t-0 space-y-6 text-left`}
           >
             {showNotes && activeSlide && (
               <div className="space-y-2">
-                <div className="font-mono text-xs uppercase tracking-wider text-cobalt">
-                  SPEAKER NOTES // SLIDE {activeSlide.code}
+                <div className="font-sans text-xs font-semibold text-cobalt">
+                  Speaker notes · Slide {activeSlide.code}
                 </div>
-                <p className="font-sans text-base leading-relaxed">
+                <p className="font-sans text-sm leading-relaxed">
                   {activeSlide.speakerNotes ||
                     "No speaker notes entered for this slide."}
                 </p>
@@ -335,12 +334,12 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
             )}
 
             {showMcpConsole && (
-              <div className="space-y-3">
-                <div className="font-mono text-xs uppercase tracking-wider text-cobalt">
-                  WINDOW.__PODIUM_MCP__.get_state()
+              <div className="space-y-2">
+                <div className="font-sans text-xs font-semibold text-cobalt">
+                  Live stage state (MCP)
                 </div>
                 <pre
-                  className={`max-h-[380px] overflow-auto border ${border} p-4 font-mono text-[11px] leading-relaxed`}
+                  className={`max-h-[380px] overflow-auto rounded-md border ${border} p-4 font-mono text-[11px] leading-relaxed`}
                 >
                   {JSON.stringify(getStateSnapshot(), null, 2)}
                 </pre>
@@ -350,23 +349,21 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
         )}
       </div>
 
-      {/* BOTTOM STAGE HUD: HEARD INDICATOR + UNDO + ASSET TRIGGERS + UTTERANCE INPUT */}
-      <footer className={`shrink-0 border-t ${border} px-6 py-3`}>
+      {/* Bottom Stage Controls */}
+      <footer className={`shrink-0 border-t ${border} px-4 py-3 sm:px-6`}>
         <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-          {/* Live Heard / Action Feedback + Undo */}
           <div className="flex flex-wrap items-center gap-3">
-            <span className="bg-cobalt px-2 py-1 font-mono text-[10px] font-bold uppercase text-white">
-              STAGE TALLY
-            </span>
             {lastCue ? (
-              <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
-                <span className="opacity-60">HEARD:</span>
+              <div className="flex flex-wrap items-center gap-2 font-sans text-xs">
+                <span className="rounded-sm bg-cobalt-soft px-2 py-0.5 font-medium text-cobalt">
+                  Last cue
+                </span>
                 <span>&ldquo;{lastCue.utterance}&rdquo;</span>
-                <span className="text-cobalt">→ {lastCue.toolCall}</span>
+                <span className="font-mono text-cobalt">{lastCue.toolCall}</span>
               </div>
             ) : (
-              <span className="font-mono text-xs opacity-60">
-                Listening for natural presentation cues...
+              <span className="font-sans text-xs opacity-65">
+                Listening for presentation cues...
               </span>
             )}
 
@@ -377,11 +374,10 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
               onClick={undoLastAction}
             >
               <Undo2 className="h-3.5 w-3.5" />
-              Undo [Z]
+              Undo
             </Button>
           </div>
 
-          {/* Direct Deck & Asset Controls + Utterance Dispatch */}
           <div className="flex flex-wrap items-center gap-2">
             <Button
               variant={darkStage ? "stage" : "outline"}
@@ -390,7 +386,7 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
               disabled={currentSlideIndex === 0 && !activeAssetId}
             >
               <ChevronLeft className="h-4 w-4" />
-              Prev
+              Previous
             </Button>
             <Button
               variant={darkStage ? "stage" : "outline"}
@@ -411,7 +407,7 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
                 size="sm"
                 onClick={() => closeAsset("Back to presentation")}
               >
-                Return to Slides
+                Back to slides
               </Button>
             ) : (
               activeDeck.assets.map((asset) => (
@@ -421,7 +417,7 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
                   size="sm"
                   onClick={() => openAsset(asset.id, `Open ${asset.key}`)}
                 >
-                  Open: {asset.key}
+                  Open {asset.key}
                 </Button>
               ))
             )}
@@ -430,15 +426,15 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
               <Input
                 value={utteranceInput}
                 onChange={(e) => setUtteranceInput(e.target.value)}
-                placeholder="Test voice utterance or cue..."
-                className={`h-8 w-56 text-xs ${
+                placeholder="Test a voice command..."
+                className={`h-8 w-52 text-xs ${
                   darkStage
-                    ? "border-[#383838] bg-[#141414] text-white placeholder:text-[#737373]"
+                    ? "border-[#2E323D] bg-[#161920] text-white placeholder:text-[#717680]"
                     : ""
                 }`}
               />
               <Button type="submit" variant="default" size="sm">
-                Dispatch
+                Send
               </Button>
             </form>
           </div>

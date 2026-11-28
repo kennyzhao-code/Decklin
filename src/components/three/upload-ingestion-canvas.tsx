@@ -31,7 +31,6 @@ function IngestSheet({
     const t = burstClock.current;
     const normalizedIdx = index - (total - 1) / 2;
 
-    // Default stacked architectural isometric fan
     let targetX = normalizedIdx * (isDragActive ? 0.36 : 0.16);
     let targetY = normalizedIdx * (isDragActive ? 0.16 : 0.08);
     let targetZ = -index * 0.18;
@@ -39,7 +38,6 @@ function IngestSheet({
     let targetRotY = isDragActive ? 0.45 : 0.32;
     let targetRotZ = isDragActive ? normalizedIdx * 0.05 : 0;
 
-    // Ingestion burst sequence: sheets drop from elevation, fan wide, then lock into precision stack
     const stagger = index * 0.055;
     const local = t - stagger;
     if (t < 1.35) {
@@ -101,7 +99,7 @@ function IngestSheet({
   return (
     <group ref={meshRef}>
       <mesh geometry={geo}>
-        <meshBasicMaterial color={isFront ? "#FFFFFF" : "#F5F5F5"} />
+        <meshBasicMaterial color={isFront ? "#FFFFFF" : "#F3F4F6"} />
       </mesh>
       {isFront && (
         <mesh position={[0, 0.56, 0.01]}>
@@ -111,7 +109,7 @@ function IngestSheet({
       )}
       <lineSegments geometry={edges}>
         <lineBasicMaterial
-          color={isDragActive || isFront ? "#0047FF" : "#0A0A0A"}
+          color={isDragActive || isFront ? "#0047FF" : "#CBD5E1"}
         />
       </lineSegments>
     </group>
@@ -153,7 +151,7 @@ function IngestionScene({
   return (
     <group ref={frameRef}>
       <gridHelper
-        args={[8, 8, isDragActive ? "#0047FF" : "#0A0A0A", "#E5E5E5"]}
+        args={[8, 8, isDragActive ? "#0047FF" : "#D1D5DB", "#F1F5F9"]}
         position={[0, -1.05, 0]}
       />
       {Array.from({ length: clampedSheets }).map((_, idx) => (
@@ -171,21 +169,20 @@ function IngestionScene({
 
 export function UploadIngestionCanvas(props: UploadIngestionCanvasProps) {
   return (
-    <div className="relative h-48 w-full overflow-hidden border border-ink bg-white">
+    <div className="relative h-44 w-full overflow-hidden rounded-md border border-rule bg-paper-subtle">
       <Canvas
         orthographic
         dpr={[1, 2]}
         camera={{ position: [0, 0.2, 6], zoom: 68, near: 0.1, far: 30 }}
         gl={{ antialias: true }}
       >
-        <color attach="background" args={["#FFFFFF"]} />
+        <color attach="background" args={["#F8F9FB"]} />
         <IngestionScene {...props} />
       </Canvas>
-      <div className="pointer-events-none absolute bottom-2 left-2 flex items-center gap-2 border border-ink bg-white px-2 py-1 font-mono text-[10px] uppercase tracking-wider text-ink">
-        <span className="inline-block h-2 w-2 bg-cobalt" />
+      <div className="pointer-events-none absolute bottom-2 left-2 flex items-center gap-2 rounded-sm border border-rule bg-white px-2.5 py-1 font-sans text-xs font-medium text-ink">
+        <span className="inline-block h-2 w-2 rounded-full bg-cobalt" />
         <span>
-          STACK: {String(props.slideCount).padStart(2, "0")} SLIDES ·{" "}
-          {props.sourceFormat}
+          {props.slideCount} slides · {props.sourceFormat}
         </span>
       </div>
     </div>
