@@ -46,3 +46,9 @@
     color: #FFFFFF;
   }
 }
+
+/* Decklin wake-word glow (voice-bridge.tsx): a gentle breathing edge while a voice request runs. */
+@keyframes decklin-glow {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.35); }
+}
