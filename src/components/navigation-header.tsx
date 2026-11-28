@@ -61,34 +61,38 @@ export function NavigationHeader() {
               }`}
             >
               <SlidersHorizontal className="h-4 w-4" />
-              <span>Editor</span>
+              <span>Studio</span>
             </button>
           </nav>
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="hidden text-sm text-ink-muted md:inline mr-1">
-            {activeDeck.title}
-          </span>
+        {/* Practice and Present act on one deck. The decks list offers both on
+            every row; a second global pair there only asks "which deck?" */}
+        {inStudio && (
+          <div className="flex items-center gap-2">
+            <span className="hidden text-sm text-ink-muted md:inline mr-1">
+              {activeDeck.title}
+            </span>
 
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => navigateTo(`/practice/${activeDeck.id}`)}
-          >
-            <Mic className="h-3.5 w-3.5" />
-            Practice
-          </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => navigateTo(`/practice/${activeDeck.id}`)}
+            >
+              <Mic className="h-3.5 w-3.5" />
+              Practice
+            </Button>
 
-          <Button
-            variant="default"
-            size="sm"
-            onClick={() => navigateTo(`/present/${activeDeck.id}`)}
-          >
-            <Maximize2 className="h-3.5 w-3.5" />
-            Present
-          </Button>
-        </div>
+            <Button
+              variant="default"
+              size="sm"
+              onClick={() => navigateTo(`/present/${activeDeck.id}`)}
+            >
+              <Maximize2 className="h-3.5 w-3.5" />
+              Present
+            </Button>
+          </div>
+        )}
       </div>
     </header>
   );

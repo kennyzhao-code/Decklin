@@ -62,6 +62,12 @@ class DeepgramTranscriber implements Transcriber {
     this.stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     });
+    // stop() may have run while we waited for the token or the mic: release it, or the mic stays on.
+    if (this.stopped) {
+      this.stream.getTracks().forEach((t) => t.stop());
+      this.stream = null;
+      return;
+    }
 
     const params = new URLSearchParams({
       model: "nova-3",
@@ -85,6 +91,11 @@ class DeepgramTranscriber implements Transcriber {
       ["bearer", access_token],
     );
     this.socket = socket;
+    // A network that silently drops the connection would leave us "connecting" (and the wake word
+    // deaf) until the browser gives up: fail after 6 s so Present falls back to Chrome speech.
+    setTimeout(() => {
+      if (socket.readyState === WebSocket.CONNECTING) socket.close();
+    }, 6000);
 
     socket.onopen = () => {
       if (this.stopped) return socket.close();
@@ -156,6 +167,8 @@ class WebSpeechTranscriber implements Transcriber {
   readonly backend = "webspeech" as const;
   private recognition: SpeechRecognitionLike | null = null;
   private stopped = false;
+  private fatal = false; // mic blocked: restarting can never work
+  private errors = 0; // consecutive sessions that ended in an error: back off restarts
 
   constructor(private readonly events: TranscriberEvents) {}
 
@@ -173,6 +186,7 @@ class WebSpeechTranscriber implements Transcriber {
     rec.lang = "en-US";
     rec.onstart = () => this.events.onStatus("listening");
     rec.onresult = (event) => {
+      this.errors = 0;
       for (let i = event.resultIndex; i < event.results.length; i += 1) {
         const result = event.results[i];
         if (!result.isFinal) continue;
@@ -183,15 +197,24 @@ class WebSpeechTranscriber implements Transcriber {
     rec.onerror = (e) => {
       if (e.error === "no-speech" || e.error === "aborted") return;
       this.events.onError(`Speech recognition: ${e.error}`);
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") this.fatal = true;
+      else this.errors += 1;
     };
     rec.onend = () => {
       if (this.stopped) return this.events.onStatus("stopped");
+      if (this.fatal) return this.events.onStatus("failed");
       // Chrome ends the session on silence; restart so the room stays covered.
-      try {
-        rec.start();
-      } catch {
-        this.events.onStatus("failed");
-      }
+      const again = () => {
+        if (this.stopped) return;
+        try {
+          rec.start();
+        } catch {
+          this.events.onStatus("failed");
+        }
+      };
+      // At once normally (timers are throttled in a hidden page); backed off after errors.
+      if (this.errors === 0) again();
+      else setTimeout(again, Math.min(250 * 2 ** this.errors, 8000));
     };
     this.recognition = rec;
     rec.start();

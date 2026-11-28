@@ -66,37 +66,45 @@ export function useSessionRecorder(input: SessionRecorderInput): SessionRecorder
   const transcriber = useRef<Transcriber | null>(null);
   const session = useRef<SessionRecord | null>(null);
   const lastText = useRef<{ text: string; at: number }>({ text: "", at: 0 });
+  /** The backend `status` belongs to: for one render after a backend switch it is still the old one's. */
+  const ran = useRef(backend);
 
   useEffect(() => {
     if (!active) return;
 
-    const id = newId();
-    startedAt.current = Date.now();
-    spoken.current = new Map();
-    presenter.current = null;
-    session.current = {
-      id,
-      deckId,
-      deckTitle,
-      startedAt: new Date().toISOString(),
-      endedAt: null,
-      source: backend,
-      utterances: [],
-      actions: [],
-      notes: null,
-    };
-    setSessionId(id);
-    setUtterances([]);
+    ran.current = backend;
+    let live = true; // callbacks from a transcriber we already stopped must not touch state
+    // One session per deck per visit: pausing recording or falling back to Chrome keeps the transcript.
+    if (session.current?.deckId !== deckId) {
+      const id = newId();
+      startedAt.current = Date.now();
+      spoken.current = new Map();
+      presenter.current = null;
+      session.current = {
+        id,
+        deckId,
+        deckTitle,
+        startedAt: new Date().toISOString(),
+        endedAt: null,
+        source: backend,
+        utterances: [],
+        actions: [],
+        notes: null,
+      };
+      setSessionId(id);
+      setUtterances([]);
+    } else session.current.source = backend;
     setError(null);
 
     const t = createTranscriber(backend, {
-      onStatus: setStatus,
-      onError: setError,
+      onStatus: (s) => live && setStatus(s),
+      onError: (m) => live && setError(m),
       onFinal: ({ text, speaker }) => {
+        if (!live) return;
         // Chrome re-emits a final on restart and Deepgram can repeat a short
         // phrase across segments; the same words twice in a row are never real.
         const now = Date.now();
-        if (text === lastText.current.text && now - lastText.current.at < 4000) return;
+        if (text === lastText.current.text && now - lastText.current.at < 1500) return;
         lastText.current = { text, at: now };
 
         const utterance: Utterance = {
@@ -137,12 +145,14 @@ export function useSessionRecorder(input: SessionRecorderInput): SessionRecorder
     }, { keyterms: hints.current });
     transcriber.current = t;
     t.start().catch((e: unknown) => {
+      if (!live) return;
       setError(e instanceof Error ? e.message : String(e));
       setStatus("failed");
     });
 
     return () => {
       t.stop();
+      live = false;
       transcriber.current = null;
     };
     // deckId/deckTitle changes mid-session would mean a different deck entirely.
@@ -158,5 +168,5 @@ export function useSessionRecorder(input: SessionRecorderInput): SessionRecorder
     return record.id;
   }, []);
 
-  return { sessionId, status, error, utterances, backend, finish };
+  return { sessionId, status: ran.current === backend ? status : "connecting", error, utterances, backend, finish };
 }

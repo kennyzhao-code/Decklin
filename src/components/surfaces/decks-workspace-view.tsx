@@ -26,14 +26,6 @@ import {
 import { usePodium } from "@/context/podium-context";
 import { parseFilesIntoDeck } from "@/lib/deck-importer";
 
-const UploadIngestionCanvas = dynamic(
-  () =>
-    import("@/components/three/upload-ingestion-canvas").then(
-      (m) => m.UploadIngestionCanvas
-    ),
-  { ssr: false }
-);
-
 export function DecksWorkspaceView() {
   const router = useRouter();
   const {
@@ -43,7 +35,6 @@ export function DecksWorkspaceView() {
     importDeck,
     deleteDeck,
     duplicateDeck,
-    uploadSignal,
   } = usePodium();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -80,21 +71,24 @@ export function DecksWorkspaceView() {
             Presentations
           </h1>
           <p className="font-sans text-sm text-ink-muted">
-            Create a deck, import slides, and link spreadsheets or demos you want
-            to open by voice.
+            Talk through your deck. Slides, sheets and demos follow, and the room
+            is written up when you finish.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <div className="relative w-60">
-            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-ink-subtle" />
-            <Input
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search decks..."
-              className="pl-9"
-            />
-          </div>
+          {/* A search box over one visible row is furniture, not a feature. */}
+          {decks.length > 5 && (
+            <div className="relative w-60">
+              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-ink-subtle" />
+              <Input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search decks..."
+                className="pl-9"
+              />
+            </div>
+          )}
 
           <NewDeckDialog />
         </div>
@@ -109,7 +103,7 @@ export function DecksWorkspaceView() {
               <TableRow>
                 <TableHead>Deck</TableHead>
                 <TableHead>Slides & assets</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
+                <TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -210,12 +204,7 @@ export function DecksWorkspaceView() {
             </p>
           </div>
 
-          <UploadIngestionCanvas
-            isDragActive={isDragActive}
-            ingestionCount={uploadSignal}
-            slideCount={activeDeck.slides.length}
-            sourceFormat={activeDeck.sourceFormat}
-          />
+
 
           <div
             onDragOver={(e) => {

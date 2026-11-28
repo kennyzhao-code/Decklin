@@ -130,6 +130,9 @@ export function applyOps(slide: PitchSlide, ops: EditOp[]): ApplyResult {
           skip("images can't be restyled");
           break;
         }
+        // Only count it when something really changed (e.g. a colour that isn't #RRGGBB is dropped),
+        // so the deck never says "applied" for an edit that did nothing.
+        if (JSON.stringify(elements[i]) === JSON.stringify(el)) { skip("nothing to restyle"); break; }
         elementsChanged = true;
         applied++;
         break;

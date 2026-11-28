@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import {
   ChevronLeft,
   ChevronRight,
-  Code2,
   Grid,
   Maximize2,
   Mic,
@@ -14,8 +13,6 @@ import {
   Undo2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
 import { SlideRenderer } from "@/components/stage/slide-renderer";
 import { SlideTransitionStage } from "@/components/stage/slide-transition";
 import { AssetOverlayDrawer } from "@/components/stage/asset-overlay-drawer";
@@ -55,7 +52,6 @@ export function PracticeSurface({ deckId }: PracticeSurfaceProps) {
     playDemo,
     undoLastAction,
     canUndo,
-    getStateSnapshot,
     interpretNaturalUtterance,
     lastCue,
   } = usePodium();
@@ -63,9 +59,7 @@ export function PracticeSurface({ deckId }: PracticeSurfaceProps) {
   const [darkStage, setDarkStage] = useState(false);
   const [viewMode, setViewMode] = useState<"slide" | "grid">("slide");
   const [showNotes, setShowNotes] = useState(true);
-  const [showMcpConsole, setShowMcpConsole] = useState(false);
   const [elapsed, setElapsed] = useState(0);
-  const [promptInput, setPromptInput] = useState("");
   const liveEdits = useLiveEdits();
   // Brief highlight on the slide when a live edit lands.
   const [flash, setFlash] = useState(false);
@@ -152,13 +146,11 @@ export function PracticeSurface({ deckId }: PracticeSurfaceProps) {
     (a) => a.id === activeSlide?.linkedAssetId
   );
 
-  const handlePromptSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!promptInput.trim()) return;
-    // Navigation runs locally; anything else is a live AI edit of the slide on screen.
-    if (looksLikeNavigation(promptInput)) interpretNaturalUtterance(promptInput);
-    else liveEdits.run(promptInput, "typed");
-    setPromptInput("");
+  // One typed entry point, shared with the rail's input: navigation runs
+  // locally, anything else is a live AI edit of the slide on screen.
+  const runTyped = (text: string) => {
+    if (looksLikeNavigation(text)) interpretNaturalUtterance(text);
+    else liveEdits.run(text, "typed");
   };
 
   const shell = darkStage ? "bg-[#0B0D11] text-white" : "bg-[#F8F9FB] text-ink";
@@ -166,7 +158,7 @@ export function PracticeSurface({ deckId }: PracticeSurfaceProps) {
 
   return (
     <div className={`flex min-h-screen w-full flex-col ${shell}`}>
-      <VoiceBridge />
+      <VoiceBridge edits={liveEdits} />
       {/* Practice Rehearsal Top Bar */}
       <header
         className={`flex h-14 shrink-0 items-center justify-between border-b ${border} bg-white/5 px-4 sm:px-6`}
@@ -213,23 +205,7 @@ export function PracticeSurface({ deckId }: PracticeSurfaceProps) {
             <span className="hidden sm:inline">Notes</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => setShowMcpConsole((v) => !v)}
-            className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 font-sans text-xs font-medium ${
-              showMcpConsole
-                ? "border-cobalt bg-cobalt text-white"
-                : `${border} hover:border-cobalt`
-            }`}
-          >
-            <Code2 className="h-3.5 w-3.5" />
-            <span className="hidden md:inline">State</span>
-          </button>
 
-          <div className="hidden items-center gap-2 px-2 font-sans text-xs lg:flex">
-            <span className="opacity-75">Dark</span>
-            <Switch checked={darkStage} onCheckedChange={setDarkStage} />
-          </div>
 
           <Button variant="outline" size="sm" onClick={exitPractice}>
             <MicOff className="h-3.5 w-3.5" />
@@ -326,7 +302,7 @@ export function PracticeSurface({ deckId }: PracticeSurfaceProps) {
               onUndo={liveEdits.undo}
               canRedo={liveEdits.canRedo}
               onRedo={liveEdits.redo}
-              onSubmit={(t) => liveEdits.run(t, "typed")}
+              onSubmit={runTyped}
               dark={darkStage}
             />
 
@@ -343,18 +319,7 @@ export function PracticeSurface({ deckId }: PracticeSurfaceProps) {
               </div>
             )}
 
-            {showMcpConsole && (
-              <div className="space-y-2">
-                <div className="font-sans text-xs font-semibold text-cobalt">
-                  Live stage state (MCP)
-                </div>
-                <pre
-                  className={`max-h-[380px] overflow-auto rounded-md border ${border} p-4 font-mono text-[11px] leading-relaxed`}
-                >
-                  {JSON.stringify(getStateSnapshot(), null, 2)}
-                </pre>
-              </div>
-            )}
+
           </aside>
       </div>
 
@@ -370,11 +335,7 @@ export function PracticeSurface({ deckId }: PracticeSurfaceProps) {
                 <span>&ldquo;{lastCue.utterance}&rdquo;</span>
                 <span className="font-mono text-cobalt">{lastCue.toolCall}</span>
               </div>
-            ) : (
-              <span className="font-sans text-xs opacity-65">
-                Practice mode: rehearse your talk and prompt Decklin to edit slides live.
-              </span>
-            )}
+            ) : null}
 
             <Button
               variant={darkStage ? "stage" : "outline"}
@@ -419,33 +380,18 @@ export function PracticeSurface({ deckId }: PracticeSurfaceProps) {
                 Back to slides
               </Button>
             ) : (
-              activeDeck.assets.map((asset) => (
+              // Only the slide's own asset: a button per registered asset wraps
+              // the footer on any real deck, and voice reaches the rest anyway.
+              slideLinkedAsset && (
                 <Button
-                  key={asset.id}
                   variant={darkStage ? "stage" : "outline"}
                   size="sm"
-                  onClick={() => openAsset(asset.id, `Open ${asset.key}`)}
+                  onClick={() => openAsset(slideLinkedAsset.id, `Open ${slideLinkedAsset.key}`)}
                 >
-                  Open {asset.key}
+                  Open {slideLinkedAsset.key}
                 </Button>
-              ))
+              )
             )}
-
-            <form onSubmit={handlePromptSubmit} className="flex items-center gap-2">
-              <Input
-                value={promptInput}
-                onChange={(e) => setPromptInput(e.target.value)}
-                placeholder='Type to Decklin: "next" or "make the title red"'
-                className={`h-8 w-64 text-xs ${
-                  darkStage
-                    ? "border-[#2E323D] bg-[#161920] text-white placeholder:text-[#717680]"
-                    : ""
-                }`}
-              />
-              <Button type="submit" variant="default" size="sm">
-                Run
-              </Button>
-            </form>
           </div>
         </div>
       </footer>

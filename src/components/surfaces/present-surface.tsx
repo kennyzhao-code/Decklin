@@ -53,6 +53,7 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
   const keyterms = useMemo(() => {
     const seen = new Set<string>();
     return [
+      "Decklin",
       activeDeck.title,
       ...activeDeck.slides.flatMap((s) => [s.title, ...s.topicKeywords]),
       ...activeDeck.assets.flatMap((a) => [a.title, a.key, ...a.voiceAliases]),
@@ -64,7 +65,8 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
         seen.add(key);
         return true;
       })
-      .slice(0, 100);
+      // Deepgram allows 500 tokens of keyterms and suggests 20-50 terms; full slide titles add up.
+      .slice(0, 40);
   }, [activeDeck]);
 
   const slideForStamp = activeDeck.slides[currentSlideIndex] ?? activeDeck.slides[0];
@@ -87,11 +89,20 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
 
   const [isFullscreen, setIsFullscreen] = useState(false);
 
-  // Sync deck, arm mic strictly for the live presentation, and attempt native fullscreen
+  // No live slide editing while presenting: that's Practice's job. Voice navigation, assets and
+  // app switching still work through VoiceBridge.
+
+  // Switch decks only when the URL names a different one: setActiveDeckId also resets the slide to
+  // 1, and every voice edit changes `decks`.
   useEffect(() => {
-    if (deckId && decks.some((d) => d.id === deckId)) {
+    if (deckId && deckId !== activeDeck.id && decks.some((d) => d.id === deckId)) {
       setActiveDeckId(deckId);
     }
+  }, [deckId, decks, activeDeck.id, setActiveDeckId]);
+
+  // Arm mic strictly for the live presentation and attempt native fullscreen: once per visit, not
+  // on every deck change (a voice edit changes the deck and used to drop fullscreen and the mic).
+  useEffect(() => {
     setMicListening(true);
 
     const el = stageRef.current;
@@ -113,7 +124,7 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
         document.exitFullscreen().catch(() => {});
       }
     };
-  }, [deckId, decks, setActiveDeckId, setMicListening]);
+  }, [setMicListening]);
 
   const exitPresentation = () => {
     closeAsset();
@@ -145,6 +156,7 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
   // Strictly navigation (including clicker PageDown/PageUp) + undo + fullscreen keyboard controls
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
+      // Clickers send PageDown/PageUp.
       if (e.key === "ArrowRight" || e.key === "PageDown" || e.key === " ") {
         e.preventDefault();
         nextSlide();
@@ -186,8 +198,8 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
       ref={stageRef}
       className="fixed inset-0 z-50 flex h-screen w-screen flex-col overflow-hidden bg-[#F8F9FB] p-4 sm:p-6 md:p-8"
     >
-      <VoiceBridge />
-
+      {/* Voice: inside the stage so its status note stays visible in fullscreen. */}
+      <VoiceBridge roomSpeech={recordRoom ? recorder : null} />
       {/* Full-Screen Live Slide or Summoned Asset */}
       <div className="relative flex flex-1 gap-4 overflow-hidden">
         <div className="relative flex-1 overflow-hidden">
@@ -252,10 +264,16 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
               : "Room recording is off; this session will produce no notes."
           }
           className={`inline-flex items-center gap-1.5 border-l border-rule pl-2 font-sans text-xs ${
-            recorder.status === "listening" ? "text-red-600" : "text-ink-muted hover:text-ink"
+            recorder.status === "listening" ? "text-ink" : "text-ink-muted hover:text-ink"
           }`}
         >
-          <Radio className="h-3.5 w-3.5" />
+          {/* The dot is the state. Connecting says nothing: a pill that reads
+              "Starting" for the first seconds of a pitch looks stalled. */}
+          {recordRoom && recorder.status === "listening" ? (
+            <span className="inline-block h-2 w-2 rounded-full bg-red-600" />
+          ) : (
+            <Radio className="h-3.5 w-3.5" />
+          )}
           <span>
             {!recordRoom
               ? "Not recording"
@@ -263,7 +281,7 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
                 ? "Recording"
                 : recorder.status === "failed"
                   ? "No transcript"
-                  : "Starting"}
+                  : "Recording"}
           </span>
         </button>
 

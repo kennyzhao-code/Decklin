@@ -117,7 +117,7 @@ export function AssetOverlayDrawer({
               <TableHeader>
                 <TableRow>
                   {headers.map((h, i) => (
-                    <TableHead key={i}>{h}</TableHead>
+                    <TableHead key={i} className="text-sm">{h}</TableHead>
                   ))}
                 </TableRow>
               </TableHeader>
@@ -132,13 +132,13 @@ export function AssetOverlayDrawer({
                         active ? "bg-cobalt text-white hover:bg-cobalt" : ""
                       }`}
                     >
-                      <TableCell className="font-sans font-semibold">
+                      <TableCell className="font-sans text-lg font-semibold">
                         {row.col1}
                       </TableCell>
-                      <TableCell className="font-mono text-xs">{row.col2}</TableCell>
-                      <TableCell className="font-mono text-xs">{row.col3}</TableCell>
-                      <TableCell className="font-mono text-xs">{row.col4}</TableCell>
-                      <TableCell className="font-mono text-xs font-semibold">
+                      <TableCell className="font-mono text-lg">{row.col2}</TableCell>
+                      <TableCell className="font-mono text-lg">{row.col3}</TableCell>
+                      <TableCell className="font-mono text-lg">{row.col4}</TableCell>
+                      <TableCell className="font-mono text-lg font-semibold">
                         {row.col5}
                       </TableCell>
                     </TableRow>
