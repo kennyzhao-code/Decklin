@@ -2,7 +2,7 @@
 
 import React from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { FolderKanban, Mic, Play, SlidersHorizontal } from "lucide-react";
+import { FolderKanban, Mic, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { usePodium } from "@/context/podium-context";
 
@@ -11,98 +11,73 @@ export function NavigationHeader() {
   const router = useRouter();
   const { activeDeck, decks } = usePodium();
 
-  // Hide workspace top bar when inside full-screen Present Mode
   if (pathname?.startsWith("/present")) {
     return null;
   }
 
   const inStudio = pathname?.startsWith("/studio");
 
-  const navigateTo = (href: string, label: string) => {
+  const navigateTo = (href: string) => {
     if (pathname === href) return;
     router.push(href);
   };
 
   return (
-    <header className="sticky top-0 z-40 h-16 w-full border-b border-ink bg-white">
-      <div className="mx-auto flex h-full max-w-[1520px] items-stretch justify-between">
-        {/* Application Identity */}
-        <button
-          type="button"
-          onClick={() => navigateTo("/", "DECKS WORKSPACE")}
-          className="flex items-center gap-4 border-r border-ink px-6 text-left transition-colors hover:bg-paper-subtle"
-        >
-          <span className="inline-block h-4 w-4 bg-cobalt" />
-          <div className="flex flex-col">
-            <span className="font-display text-lg font-bold leading-none tracking-tight text-ink">
-              PODIUM
-            </span>
-            <span className="font-mono text-[10px] uppercase tracking-widest text-ink-muted">
-              STAGE WORKSPACE
-            </span>
-          </div>
-        </button>
-
-        {/* App Views Navigation */}
-        <nav className="flex items-stretch">
+    <header className="sticky top-0 z-40 h-14 w-full border-b border-rule bg-white">
+      <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between px-4 sm:px-6">
+        <div className="flex items-center gap-6">
           <button
             type="button"
-            onClick={() => navigateTo("/", "DECKS WORKSPACE")}
-            className={`flex items-center gap-2 border-r border-ink px-6 font-mono text-xs uppercase tracking-wider transition-colors ${
-              pathname === "/"
-                ? "bg-ink text-white"
-                : "bg-white text-ink hover:bg-paper-subtle"
-            }`}
+            onClick={() => navigateTo("/")}
+            className="flex items-center gap-2.5 text-left"
           >
-            <FolderKanban className="h-3.5 w-3.5" />
-            <span>Decks ({decks.length})</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              navigateTo(
-                `/studio/${activeDeck.id}`,
-                `STUDIO // ${activeDeck.title}`
-              )
-            }
-            className={`flex items-center gap-2 border-r border-ink px-6 font-mono text-xs uppercase tracking-wider transition-colors ${
-              inStudio
-                ? "bg-ink text-white"
-                : "bg-white text-ink hover:bg-paper-subtle"
-            }`}
-          >
-            <SlidersHorizontal className="h-3.5 w-3.5" />
-            <span>Deck Studio</span>
-            <span className="hidden border border-current px-1.5 py-0.5 text-[10px] sm:inline-block">
-              {activeDeck.slides.length}S · {activeDeck.assets.length}A
+            <span className="inline-block h-3.5 w-3.5 rounded-sm bg-cobalt" />
+            <span className="font-display text-base font-bold tracking-tight text-ink">
+              Podium
             </span>
           </button>
-        </nav>
 
-        {/* Right: Active Deck Status + Present Launch */}
-        <div className="flex items-center gap-4 px-6">
-          <div className="hidden items-center gap-3 border border-rule-muted bg-paper-subtle px-3 py-1.5 font-mono text-[11px] lg:flex">
-            <span className="inline-block h-2 w-2 bg-ink-muted" />
-            <span className="uppercase text-ink-muted">MIC: OFF</span>
-            <span className="text-rule-muted">|</span>
-            <span className="max-w-[200px] truncate font-semibold text-ink">
-              {activeDeck.title}
-            </span>
-          </div>
+          <nav className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => navigateTo("/")}
+              className={`inline-flex items-center gap-2 rounded-md px-3 py-1.5 font-sans text-sm font-medium transition-colors ${
+                pathname === "/"
+                  ? "bg-paper-subtle text-ink"
+                  : "text-ink-muted hover:bg-paper-subtle hover:text-ink"
+              }`}
+            >
+              <FolderKanban className="h-4 w-4" />
+              <span>Decks ({decks.length})</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => navigateTo(`/studio/${activeDeck.id}`)}
+              className={`inline-flex items-center gap-2 rounded-md px-3 py-1.5 font-sans text-sm font-medium transition-colors ${
+                inStudio
+                  ? "bg-paper-subtle text-ink"
+                  : "text-ink-muted hover:bg-paper-subtle hover:text-ink"
+              }`}
+            >
+              <SlidersHorizontal className="h-4 w-4" />
+              <span>Editor</span>
+            </button>
+          </nav>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <span className="hidden text-sm text-ink-muted md:inline">
+            {activeDeck.title}
+          </span>
 
           <Button
             variant="default"
-            onClick={() =>
-              navigateTo(
-                `/present/${activeDeck.id}`,
-                "PRESENT MODE · MIC ARMED"
-              )
-            }
+            size="sm"
+            onClick={() => navigateTo(`/present/${activeDeck.id}`)}
           >
-            <Mic className="h-4 w-4" />
+            <Mic className="h-3.5 w-3.5" />
             Present
-            <Play className="h-3.5 w-3.5 fill-current" />
           </Button>
         </div>
       </div>
