@@ -259,6 +259,14 @@ function ambient(heard: string) {
   const armed = Date.now() < armedUntil;
   armedUntil = 0;
   if (parts.length < 2 && !armed) {
+    // While another app is in front, a plain "back to the slides" / "go back to Chrome" returns
+    // without the wake word (live test: Chrome missed "Decklin" while Excel was up). Only the way
+    // back: the worst a stray phrase can do is bring the deck forward.
+    const back = away ? resolve(heard) : null;
+    if (back && (back.type === "RETURN" || back.type === "CLOSE" || /^go back$/.test(clean(heard)))) {
+      log("app_return_no_wake", { heard });
+      return run({ type: "RETURN" }, "wake", heard);
+    }
     // Not addressed to us. Log only phrases that would have been a command with the wake word, so
     // a misheard "Decklin" ("Deckland, go back") shows up for tuning; ordinary talk is never logged.
     if (resolve(heard)) log("wake_missing", { heard });
@@ -271,7 +279,10 @@ function ambient(heard: string) {
   // Only the opening words count: the whole phrase, its first non-filler clause, or the longest
   // leading run that is a command. Never a later sentence (see the product-name guard above).
   const first = command.split(/[,.;!?]+/).map(clean).filter((c) => c && !FILLER.test(c))[0] ?? "";
-  const cmd = matchFixed(clean(command)) ?? (first ? matchFixed(first) ?? resolvePrefix(first) : null) ?? resolvePrefix(command);
+  let cmd = matchFixed(clean(command)) ?? (first ? matchFixed(first) ?? resolvePrefix(first) : null) ?? resolvePrefix(command);
+  // In another app, "Decklin" + anything naming the deck's side means go back (live test: Chrome
+  // turned "go back to Chrome" into "go Chrome").
+  if (!cmd && away && /\b(chrome|browser|slides?|deck|presentation)\b/.test(clean(command))) cmd = { type: "RETURN" };
   if (!cmd) {
     log("wake_ignored", { heard: command });
     // Looked like a command for us: say so quietly on the deck. Otherwise it was the product name
