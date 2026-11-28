@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Check, Copy, Loader2, RefreshCw } from "lucide-react";
+import { ArrowLeft, Check, Copy, Download, Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { loadSession, saveSession, type SessionNotes, type SessionRecord } from "@/lib/session/types";
 
@@ -25,27 +25,32 @@ export function NotesSurface({ sessionId }: NotesSurfaceProps) {
     setNotes(found?.notes ?? null);
   }, [sessionId]);
 
-  const generate = useCallback(async () => {
-    if (!session) return;
+  const generate = useCallback(async (record: SessionRecord) => {
     setGenerating(true);
     setError(null);
     try {
       const res = await fetch("/api/notes", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(session),
+        body: JSON.stringify(record),
       });
       const payload = await res.json();
       if (!res.ok) throw new Error(payload.error ?? "Notes request failed.");
       const generated = payload as SessionNotes;
       setNotes(generated);
-      saveSession({ ...session, notes: generated });
+      saveSession({ ...record, notes: generated });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setGenerating(false);
     }
-  }, [session]);
+  }, []);
+
+  // The notes are the page. Arriving with speech and no notes generates them;
+  // a session already written up is shown as stored.
+  useEffect(() => {
+    if (session && !session.notes && session.utterances.length > 0) void generate(session);
+  }, [session, generate]);
 
   const markdown = useMemo(() => (notes && session ? toMarkdown(session, notes) : ""), [notes, session]);
 
@@ -79,6 +84,23 @@ export function NotesSurface({ sessionId }: NotesSurfaceProps) {
     ? Math.max(1, Math.round((Date.parse(session.endedAt) - Date.parse(session.startedAt)) / 60000))
     : null;
 
+  const downloadTranscript = () => {
+    const lines = session.utterances.map((u) => {
+      const mins = String(Math.floor(u.at / 60000)).padStart(2, "0");
+      const secs = String(Math.floor((u.at % 60000) / 1000)).padStart(2, "0");
+      const who = u.role === "presenter" ? "You" : u.role === "room" ? "Room" : "Speaker";
+      return `[${mins}:${secs}] [${u.slideIndex + 1}. ${u.slideTitle}] ${who}: ${u.text}`;
+    });
+    const header = `${session.deckTitle} — transcript\n${new Date(session.startedAt).toLocaleString()}\n\n`;
+    const blob = new Blob([header + lines.join("\n") + "\n"], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `transcript-${session.startedAt.slice(0, 10)}-${session.id.slice(0, 6)}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <main className="mx-auto max-w-3xl px-6 py-10">
       <button
@@ -96,15 +118,11 @@ export function NotesSurface({ sessionId }: NotesSurfaceProps) {
       </p>
 
       <div className="mt-6 flex flex-wrap gap-2">
-        <Button onClick={generate} disabled={generating}>
-          {generating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
-          {notes ? "Regenerate notes" : "Generate notes"}
-        </Button>
         {notes && (
           <>
-            <Button variant="outline" onClick={() => copy("notes", markdown)}>
+            <Button onClick={() => copy("notes", markdown)}>
               {copied === "notes" ? <Check className="mr-2 h-4 w-4" /> : <Copy className="mr-2 h-4 w-4" />}
-              Copy as Markdown
+              Copy notes
             </Button>
             <Button
               variant="outline"
@@ -114,6 +132,16 @@ export function NotesSurface({ sessionId }: NotesSurfaceProps) {
               Copy follow-up email
             </Button>
           </>
+        )}
+        <Button variant="outline" onClick={downloadTranscript}>
+          <Download className="mr-2 h-4 w-4" />
+          Download transcript
+        </Button>
+        {notes && (
+          <Button variant="outline" onClick={() => generate(session)} disabled={generating}>
+            {generating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
+            Regenerate
+          </Button>
         )}
       </div>
 
@@ -175,17 +203,17 @@ export function NotesSurface({ sessionId }: NotesSurfaceProps) {
             />
           </Section>
         </div>
+      ) : generating ? (
+        <p className="mt-10 inline-flex items-center gap-2 font-mono text-sm opacity-70">
+          <Loader2 className="h-4 w-4 animate-spin" />
+          Writing up the session…
+        </p>
       ) : (
-        <Section title="Transcript">
-          {session.utterances.map((u) => (
-            <p key={u.id} className="mb-1 text-sm leading-snug">
-              <span className="mr-2 font-mono text-[10px] uppercase opacity-50">
-                {String(u.slideIndex + 1).padStart(2, "0")} {u.role}
-              </span>
-              {u.text}
-            </p>
-          ))}
-        </Section>
+        <p className="mt-10 font-mono text-sm opacity-70">
+          {session.utterances.length === 0
+            ? "This session captured no speech, so there is nothing to write up."
+            : "Notes could not be generated. Use Regenerate, or download the transcript."}
+        </p>
       )}
     </main>
   );
