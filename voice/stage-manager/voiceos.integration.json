@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "dev.terminalx.stage-manager",
+  "version": "0.1.0",
+  "name": "Stage Manager",
+  "summary": "Runs your slides, metrics sheet and demo by voice. Hears agent requests only while the deck is open; nothing leaves this Mac.",
+  "publisher": { "id": "pub_terminalx", "name": "TerminalX team" },
+  "supportedPlatforms": ["darwin"],
+  "runtime": { "kind": "local-mcp", "command": "bun", "args": ["server.ts"] },
+  "permissions": [{ "kind": "transcript", "scope": "agent" }],
+  "hooks": { "transcript": {}, "turnComplete": {} },
+  "asr": { "vocabulary": ["Stage Manager", "Metrics", "next slide"] },
+  "tools": [
+    {
+      "name": "next_slide",
+      "title": "Next slide",
+      "description": "Advance the live presentation to the next slide. Use when the presenter says next slide, move on, moving on, keep going, or let's continue. Not for a named or numbered slide (use go_to_slide).",
+      "inputSchema": { "type": "object", "properties": { "count": { "type": "integer", "minimum": 1, "maximum": 5, "description": "How many slides to advance. Default 1." } }, "additionalProperties": false }
+    },
+    {
+      "name": "previous_slide",
+      "title": "Previous slide",
+      "description": "Go back one slide in the live presentation. Use when the presenter says previous slide, go back a slide, or back one. Not for leaving an open asset (use close_asset) and not for reversing a mistake (use undo_last).",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+    },
+    {
+      "name": "go_to_slide",
+      "title": "Go to slide",
+      "description": "Jump to a specific slide by number or by topic. Use when the presenter says go to slide 5, jump to pricing, back to the team slide, or skip to the ask. Pass number for a slide number, otherwise topic with the title or topic as spoken.",
+      "inputSchema": { "type": "object", "properties": { "number": { "type": "integer", "minimum": 1, "description": "1-based slide number." }, "topic": { "type": "string", "maxLength": 80, "description": "Slide title or topic as spoken, e.g. pricing. Matched against the deck's slide titles." } }, "additionalProperties": false }
+    },
+    {
+      "name": "open_asset",
+      "title": "Open asset",
+      "description": "Show a presentation asset (spreadsheet, demo, video or web page) on screen over the slides. The assets are listed by name in the live presentation note. Use when the presenter says pull up, open, show, bring up, or let's look at one of them, or announces they will go over it now, e.g. I'll now go over our numbers. Not for slides (use go_to_slide).",
+      "inputSchema": { "type": "object", "required": ["asset"], "properties": { "asset": { "type": "string", "maxLength": 60, "description": "The asset's name or alias as listed in the presentation note, e.g. Metrics." } }, "additionalProperties": false }
+    },
+    {
+      "name": "close_asset",
+      "title": "Back to slides",
+      "description": "Close the asset on screen and return to the slides. Use when the presenter says close that, back to the presentation, back to the slides, or that's it here.",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+    },
+    {
+      "name": "play_demo",
+      "title": "Play demo",
+      "description": "Play, pause or restart the product demo video. Use when the presenter says play the demo, start the video, roll it, pause, or restart. Opens the demo first if it is not on screen.",
+      "inputSchema": { "type": "object", "properties": { "action": { "type": "string", "enum": ["play", "pause", "restart"], "description": "What to do. Default play." } }, "additionalProperties": false }
+    },
+    {
+      "name": "undo_last",
+      "title": "Undo",
+      "description": "Reverse the last presentation action and restore what was on screen before it. Use when the presenter says undo, undo that, not that one, or wrong slide.",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+    },
+    {
+      "name": "get_state",
+      "title": "Presentation state",
+      "description": "Read the current slide, the slide titles, the assets and what is on screen. Use when the request refers to something you cannot identify, or when the presenter asks where we are or what is next.",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+      "annotations": { "readOnlyHint": true }
+    }
+  ]
+}
