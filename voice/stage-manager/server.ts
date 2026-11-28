@@ -1,7 +1,7 @@
 // Stage Manager: VoiceOS integration (MCP over stdio, no dependencies).
 // VoiceOS spawns this; it also starts the deck page at http://127.0.0.1:4317.
 // stdout is the protocol channel: never print anything else to it.
-import { type Cmd, deck, dispatch, log, norm, notifyPage, pageConnected, setOnHeard, startStage, state, summary } from "./stage";
+import { type Cmd, deck, dispatch, log, norm, notifyPage, pageConnected, setOnHeard, setOnVisibility, startStage, state, summary } from "./stage";
 
 const manifest = await Bun.file(`${import.meta.dir}/voiceos.integration.json`).json();
 
@@ -64,52 +64,75 @@ export const matchFixed = (s: string): Cmd | null => {
   for (const [re, make] of PATTERNS) { const m = s.match(re); if (m) return make(m); }
   const target = s.match(OPEN_RE)?.[1] ?? s.match(GOTO_RE)?.[1];
   if (!target) return null;
-  const app = appNamed(target);
-  if (app) return { type: "APP", app: app.name };
+  // Deck assets first: an asset someone named "Excel" opens the overlay, not the app.
   const asset = assetNamed(target);
   if (asset) return { type: "OPEN", asset: asset.name };
+  const app = appNamed(target);
+  if (app) return { type: "APP", app: app.name };
   const i = slideNamed(target);
   return i >= 0 ? { type: "GOTO", slide: i + 1 } : null;
 };
 
+const BUNDLE_ID = /^[A-Za-z0-9.-]+$/;
+const sh = (argv: string[]) => Bun.spawnSync(argv, { timeout: 2000 }).stdout.toString();
+
 // Which app is in front (bundle id), via `lsappinfo`: no permission prompt needed.
 function frontBundle(): string | null {
-  const asn = Bun.spawnSync(["/usr/bin/lsappinfo", "front"]).stdout.toString().trim();
-  if (!asn) return null;
-  const info = Bun.spawnSync(["/usr/bin/lsappinfo", "info", "-only", "bundleid", asn]).stdout.toString();
-  return info.match(/bundleID="([^"]+)"/)?.[1] ?? null;
+  const asn = sh(["/usr/bin/lsappinfo", "front"]).trim();
+  const id = asn ? sh(["/usr/bin/lsappinfo", "info", "-only", "bundleid", asn]).match(/bundleID="([^"]+)"/)?.[1] : null;
+  return id && BUNDLE_ID.test(id) ? id : null;
 }
+const isRunning = (bundle: string) => sh(["/usr/bin/lsappinfo", "find", `bundleid=${bundle}`]).includes("ASN:");
 
-// Focus an app by bundle id. Async so the 500 ms hook budget is never spent waiting on macOS.
+// Focus an app by bundle id, then check it actually came to the front. Async, so the 500 ms hook
+// budget is never spent waiting on macOS; failures flash on the deck (still visible if it failed).
 function focusApp(bundle: string, label: string, heard: string) {
   if (process.env.STAGE_DRY_APPS) return log("app_focus_dry", { bundle, heard }); // tests
-  const p = Bun.spawn(["/usr/bin/open", "-b", bundle], { stdout: "ignore", stderr: "ignore" });
+  const p = Bun.spawn(["/usr/bin/open", "-b", bundle], { stdout: "ignore", stderr: "ignore", timeout: 2000 });
   p.exited.then((code) => {
-    if (code !== 0) notifyPage({ type: "error", error: `couldn't open ${label}`, heard });
+    if (code !== 0) return notifyPage({ type: "error", error: `couldn't open ${label}`, heard });
+    setTimeout(() => {
+      const front = frontBundle();
+      if (front !== bundle) {
+        log("app_focus_failed", { bundle, front });
+        notifyPage({ type: "error", error: `${label} didn't come to the front`, heard });
+      }
+    }, 400);
   });
 }
 
-// Where "back to the slides" returns to: the app that was in front when we left (the browser
+// Where "back to the slides" returns to: the app that was in front when we first left (the browser
 // showing Present). null = we haven't switched away.
 let away: { app: string; returnTo: string } | null = null;
 const DECK_BROWSER = "com.google.Chrome"; // fallback if the front app can't be read
+
+// The page became visible again (the presenter came back by hand, e.g. Cmd-Tab): we're not away.
+export function pageVisibility(hidden: boolean) {
+  log("page_visibility", { hidden, away: away?.app ?? null });
+  if (!hidden) away = null;
+}
 
 // Every voice command goes through here (hook and wake word). Desktop switches are handled here;
 // everything else is a deck change in dispatch().
 function run(cmd: Cmd, source: string, heard: string) {
   if (cmd.type === "APP") {
     const app = APPS.find((a) => a.name === cmd.app)!;
+    // Never launch: a cold Excel shows its start screen (maybe a sign-in) in front of the room.
+    if (!process.env.STAGE_DRY_APPS && !isRunning(app.bundle)) {
+      log("app_not_running", { source, heard, app: app.name });
+      return notifyPage({ type: "error", error: `${app.name} isn't open`, heard });
+    }
+    // Record the deck's window once, when we first leave it (Excel → Word → back still lands on it).
     const front = frontBundle();
-    // Remember the deck's window, unless we're already in one of our apps (Excel → Word → back).
-    const returnTo = front && !APPS.some((a) => a.bundle === front) ? front : away?.returnTo ?? DECK_BROWSER;
+    const returnTo = away?.returnTo ?? (front && !APPS.some((a) => a.bundle === front) ? front : DECK_BROWSER);
     away = { app: app.name, returnTo };
     focusApp(app.bundle, app.name, heard);
     log("app_switch", { source, heard, app: app.name, returnTo });
     return;
   }
   if (away) {
-    // "Back to the slides" / a bare "go back" while in Excel: return to the deck, nothing else.
-    const back = cmd.type === "CLOSE" || /^go back$/.test(clean(heard));
+    // "Back to the slides", a bare "go back", or "undo" while in Excel: return to the deck only.
+    const back = cmd.type === "CLOSE" || cmd.type === "UNDO" || /^go back$/.test(clean(heard));
     const { returnTo, app } = away;
     away = null;
     focusApp(returnTo, "the slides", heard);
@@ -250,6 +273,7 @@ function ambient(heard: string) {
   }
 }
 setOnHeard(ambient);
+setOnVisibility(pageVisibility);
 
 // ---- Tools ----
 function callTool(name: string, a: Record<string, any>): unknown {

@@ -82,6 +82,10 @@ PowerPoint. While you're in Excel, any slide command ("Decklin, next slide") ret
   records which app was in front with `lsappinfo`: no keystrokes, no file paths, no AppleScript, so no
   macOS permission prompt and nothing a spoken or injected phrase can abuse.
 - Open the workbook before the talk; this brings Excel's front window forward, not a specific file.
+- It never launches an app: if Excel isn't open you'll see "Excel isn't open" instead of its start screen.
+- For the talk: one Chrome window (Present), the Excel window on the same display as the deck, one
+  workbook open. If "back to the slides" isn't heard while Excel is in front, use push-to-talk
+  (hold ⌥⌃), which works from any app; Cmd-Tab also works and is detected.
 - `STAGE_DRY_APPS=1` logs the switch instead of doing it (for tests).
 
 ## Safety

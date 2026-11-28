@@ -134,11 +134,25 @@ export function VoiceBridge() {
       else if (e.error === "audio-capture") { fails++; flash("no microphone"); }
     };
     // Chrome ends sessions after silence or about a minute: restart while still on.
-    rec.onend = () => { if (active) setTimeout(() => { if (active) try { rec.start(); } catch {} }, Math.min(250 * 2 ** fails, 8000)); };
+    // Normal end of a session: restart at once. Timers are throttled in hidden pages (e.g. behind
+    // Excel), so only the error backoff uses one.
+    rec.onend = () => {
+      if (!active) return;
+      if (fails === 0) { try { rec.start(); } catch {} return; }
+      setTimeout(() => { if (active) try { rec.start(); } catch {} }, Math.min(250 * 2 ** fails, 8000));
+    };
     try { rec.start(); } catch {}
     flash("listening for “Decklin”");
     return () => { active = false; rec.abort(); };
   }, [ambient, podium.micListening]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Tell the server when Present is hidden (another app in front) or visible again, so "back to the
+  // slides" state stays right if the presenter returns by hand, and the log shows what happened.
+  useEffect(() => {
+    const report = () => send({ type: "visibility", hidden: document.hidden });
+    document.addEventListener("visibilitychange", report);
+    return () => document.removeEventListener("visibilitychange", report);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // L toggles wake-word listening.
   useEffect(() => {
