@@ -15,11 +15,13 @@ import {
   PitchDeck,
   PitchSlide,
   STARTER_DECKS,
+  EXAMPLE_DECK,
   createBlankDeck,
   reindexSlides,
 } from "@/lib/pitch-data";
 
 const STORAGE_KEY = "decklin.workspace.decks.v1";
+const EXAMPLE_SEEDED_KEY = "decklin.example-deck.seeded.v1";
 
 interface UndoSnapshot {
   slideIndex: number;
@@ -125,8 +127,15 @@ export function PodiumProvider({ children }: { children: React.ReactNode }) {
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          setDecks(parsed);
-          setActiveDeckIdState(parsed[0].id);
+          // Browsers that saved decks before the example pitch existed get it once. Recorded in
+          // EXAMPLE_SEEDED_KEY, so deleting it later sticks.
+          let next = parsed as PitchDeck[];
+          if (!window.localStorage.getItem(EXAMPLE_SEEDED_KEY)) {
+            if (!next.some((d) => d.id === EXAMPLE_DECK.id)) next = [EXAMPLE_DECK, ...next];
+            window.localStorage.setItem(EXAMPLE_SEEDED_KEY, "1");
+          }
+          setDecks(next);
+          setActiveDeckIdState(next[0].id);
         }
       }
     } catch {
