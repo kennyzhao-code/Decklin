@@ -223,7 +223,7 @@ export function NewDeckDialog() {
               />
               <ModeCard
                 icon={Sparkles}
-                title="Build with Podium"
+                title="Build with Decklin"
                 body="Describe your pitch and drop in metrics (CSV) and context (Markdown, notes). We draft the slides, then you edit them in Studio."
                 onClick={() => setMode("build")}
               />
@@ -307,7 +307,7 @@ export function NewDeckDialog() {
         {mode === "build" && (
           <>
             <PanelHeader
-              title="Build with Podium"
+              title="Build with Decklin"
               description="Tell us about the pitch. Every field is optional, and you can edit everything afterward."
               onBack={() => setMode("choose")}
             />

@@ -10,7 +10,7 @@ export const runtime = "nodejs";
 const MODEL = "claude-opus-5-5";
 const MAX_BRIEF_CHARS = 400_000;
 
-const SYSTEM = `You turn a presenter's pitch brief and files into a slide deck outline for Podium, a voice-controlled presentation app.
+const SYSTEM = `You turn a presenter's pitch brief and files into a slide deck outline for Decklin, a voice-controlled presentation app.
 
 Write a deck the presenter can deliver as-is:
 - Open with a cover slide (layout "cover") and end with a short closing slide (layout "cover").

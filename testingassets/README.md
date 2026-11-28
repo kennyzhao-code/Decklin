@@ -1,6 +1,6 @@
 # Pantrywise
 
-Test files for the "Build with Podium" deck flow. Pantrywise is a fictional startup, and none of these numbers are real. In the app, click New Presentation, choose Build with Podium, and drop in this file and `metrics.csv`. Text above the first `##` heading, like this paragraph, is not turned into a slide.
+Test files for the "Build with Decklin" deck flow. Pantrywise is a fictional startup, and none of these numbers are real. In the app, click New Presentation, choose Build with Decklin, and drop in this file and `metrics.csv`. Text above the first `##` heading, like this paragraph, is not turned into a slide.
 
 ## Problem
 

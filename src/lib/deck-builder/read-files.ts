@@ -3,7 +3,7 @@ import type { SourceFile, SourceFileRole, SourceTable } from "./types";
 export const MAX_SOURCE_TEXT_CHARS = 50_000;
 export const MAX_TABLE_ROWS = 200;
 
-/** File types the "Build with Podium" flow accepts. */
+/** File types the "Build with Decklin" flow accepts. */
 export const BUILDER_ACCEPT = ".md,.markdown,.txt,.csv,.tsv,.json,.pdf,image/*";
 
 const ext = (name: string) => name.toLowerCase().split(".").pop() ?? "";
