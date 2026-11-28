@@ -9,7 +9,6 @@ import { TranscriptPanel } from "@/components/stage/transcript-panel";
 import { VoiceBridge } from "@/components/stage/voice-bridge";
 import { usePodium } from "@/context/podium-context";
 import { useSessionRecorder } from "@/lib/session/use-session-recorder";
-import { useLiveEdits } from "@/lib/live-edit/use-live-edits";
 import type { SessionAction, TranscriptBackend } from "@/lib/session/types";
 
 interface PresentSurfaceProps {
@@ -89,8 +88,8 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
 
   const [isFullscreen, setIsFullscreen] = useState(false);
 
-  // Voice edits ("Decklin, make the title bold"): the same engine as Practice, no feed on stage.
-  const liveEdits = useLiveEdits();
+  // No live slide editing while presenting: that's Practice's job. Voice navigation, assets and
+  // app switching still work through VoiceBridge.
 
   // Switch decks only when the URL names a different one: setActiveDeckId also resets the slide to
   // 1, and every voice edit changes `decks`.
@@ -199,7 +198,7 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
       className="fixed inset-0 z-50 flex h-screen w-screen flex-col overflow-hidden bg-[#F8F9FB] p-4 sm:p-6 md:p-8"
     >
       {/* Voice: inside the stage so its status note stays visible in fullscreen. */}
-      <VoiceBridge roomSpeech={recordRoom ? recorder : null} edits={liveEdits} />
+      <VoiceBridge roomSpeech={recordRoom ? recorder : null} />
       {/* Full-Screen Live Slide or Summoned Asset */}
       <div className="relative flex flex-1 gap-4 overflow-hidden">
         <div className="relative flex-1 overflow-hidden">

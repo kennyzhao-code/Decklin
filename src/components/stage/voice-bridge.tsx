@@ -34,7 +34,11 @@ type ServerMessage = { type: string; state?: StageState; cmd?: { type: string } 
 /** Present's room recorder (Deepgram, or Chrome speech as its fallback): when it runs, it owns the mic. */
 export type RoomSpeech = { utterances: { id: string; text: string }[]; status: string; backend: string; error?: string | null };
 
-export function VoiceBridge({ edits, roomSpeech = null }: { edits: ReturnType<typeof useLiveEdits>; roomSpeech?: RoomSpeech | null }) {
+/**
+ * `edits`: the live-edit engine (Practice). Leave it out to turn voice editing off (Present): edit
+ * requests are then ignored with a short note, while navigation, assets and app switching still work.
+ */
+export function VoiceBridge({ edits = null, roomSpeech = null }: { edits?: ReturnType<typeof useLiveEdits> | null; roomSpeech?: RoomSpeech | null }) {
   const podium = usePodium();
   const latest = useRef(podium);
   latest.current = podium;
@@ -99,15 +103,16 @@ export function VoiceBridge({ edits, roomSpeech = null }: { edits: ReturnType<ty
       const ws = new WebSocket(STAGE_WS);
       socket.current = ws;
       // On (re)connect the page is the authority: send our deck and where we are.
-      ws.onopen = () => { setNote(""); sendHello(); sendSync(); send({ type: "edited", undoable: editsRef.current.undoable }); };
+      ws.onopen = () => { setNote(""); sendHello(); sendSync(); send({ type: "edited", undoable: editsRef.current?.undoable ?? 0 }); };
       // Ignore a superseded socket closing late (React StrictMode mounts twice in dev).
       ws.onclose = () => { if (socket.current !== ws) return; setNote("voice offline"); if (!stopped) retry = setTimeout(connect, 1500); };
       ws.onmessage = (e) => {
         const m: ServerMessage = JSON.parse(String(e.data));
         if (m.type === "error" && m.error) return flash(m.error);
-        if (m.type === "edit_request" && m.text) return editsRef.current.run(m.text, "voice");
-        if (m.type === "undo_edit") return void flash(editsRef.current.undoLast() ? "edit undone" : "nothing to undo");
-        if (m.type === "redo_edit") return void flash(editsRef.current.redoLast() ? "edit redone" : "nothing to redo");
+        const ed = editsRef.current;
+        if (m.type === "edit_request" && m.text) return ed ? ed.run(m.text, "voice") : flash("slide edits are off while presenting");
+        if (m.type === "undo_edit") return void flash(ed?.undoLast() ? "edit undone" : "nothing to undo");
+        if (m.type === "redo_edit") return void flash(ed?.redoLast() ? "edit redone" : "nothing to redo");
         // Only act on real commands; the "connect" snapshot would undo our own sync.
         if (m.type === "state" && m.state && m.cmd) apply(m.state, m.heard ?? `VoiceOS: ${m.cmd.type}`);
       };
@@ -119,10 +124,11 @@ export function VoiceBridge({ edits, roomSpeech = null }: { edits: ReturnType<ty
 
   // Tell the server how many edits "Decklin, undo" can take back (edits made on this slide since
   // arriving on it); otherwise "undo" means navigation.
-  useEffect(() => send({ type: "edited", undoable: edits.undoable }), [edits.undoable]); // eslint-disable-line react-hooks/exhaustive-deps
+  // With editing off this stays 0, so "Decklin, undo" is always navigation undo.
+  useEffect(() => send({ type: "edited", undoable: edits?.undoable ?? 0 }), [edits?.undoable]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The one-line note follows the newest edit: "editing…" while it runs, then its summary or error.
-  const head = edits.entries[0];
+  const head = edits?.entries[0];
   useEffect(() => {
     if (!head || head.source !== "voice") return;
     if (head.status === "working") { clearTimeout(noteTimer.current); setNote("editing…"); }
