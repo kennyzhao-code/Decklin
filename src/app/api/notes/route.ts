@@ -10,12 +10,12 @@ const MODEL = "claude-sonnet-4-5";
 
 const SYSTEM = `You write post-meeting notes for a presenter who just pitched.
 
-Input is a transcript of everything said in the room. Each line is tagged with the slide that was on screen and a guessed speaker role: "you" is the presenter, "room" is anyone else. Role tags are unreliable; treat a line that reads like a question from the audience as audience speech regardless of its tag.
+Input is a transcript of everything said in the room. Each line carries slideIndex (copy it verbatim into your output; it is zero-based, never renumber it), the slide title in quotes, and a guessed speaker role: "presenter" is the one pitching, "room" is anyone else. Role tags are unreliable; treat a line that reads like a question from the audience as audience speech regardless of its tag.
 
 Return ONLY JSON matching this shape, no prose, no markdown fence:
 {
   "summary": "3 sentences max, what this meeting was and how it went",
-  "bySlide": [{"slideIndex": 0, "slideTitle": "...", "points": ["what was actually said or claimed here"]}],
+  "bySlide": [{"slideIndex": 0, "slideTitle": "the slide title only, never the asset name", "points": ["what was actually said or claimed here"]}],
   "questions": [{"question": "...", "slideTitle": "...", "answered": true, "answer": "short answer given, or null"}],
   "objections": ["concerns or pushback raised, not phrased as questions"],
   "commitments": ["things the presenter promised to do or send"],
@@ -44,8 +44,8 @@ export async function POST(request: Request) {
       const mins = Math.floor(u.at / 60000);
       const secs = Math.floor((u.at % 60000) / 1000);
       const stamp = `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
-      const where = u.assetTitle ? `${u.slideTitle} + ${u.assetTitle}` : u.slideTitle;
-      return `[${stamp}] [slide ${u.slideIndex + 1}: ${where}] [${u.role}] ${u.text}`;
+      const where = u.assetTitle ? `${u.slideTitle}" showing "${u.assetTitle}` : u.slideTitle;
+      return `[${stamp}] [slideIndex=${u.slideIndex} "${where}"] [${u.role}] ${u.text}`;
     })
     .join("\n");
 
