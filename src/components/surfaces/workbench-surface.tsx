@@ -48,13 +48,6 @@ import {
 } from "@/lib/pitch-data";
 import { parseCSVToRows, parseFilesIntoDeck } from "@/lib/deck-importer";
 
-const SpatialStageRig = dynamic(
-  () =>
-    import("@/components/three/spatial-stage-rig").then(
-      (m) => m.SpatialStageRig
-    ),
-  { ssr: false }
-);
 
 const UploadIngestionCanvas = dynamic(
   () =>
@@ -97,7 +90,6 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
     }
   }, [deckId, decks, activeDeckId, setActiveDeckId]);
 
-  const [canvasView, setCanvasView] = useState<"2d" | "3d">("2d");
   const [previewAssetId, setPreviewAssetId] = useState<string | null>(null);
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [isDragActive, setIsDragActive] = useState(false);
@@ -409,36 +401,12 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
               <span className="font-sans text-sm font-semibold text-ink">
                 Slide {activeSlide?.code} {isCanvas ? "editor" : "preview"}
               </span>
-              {activeSlide && !isCanvas && canvasView === "2d" && !previewAsset && (
+              {activeSlide && !isCanvas && !previewAsset && (
                 <Button variant="outline" size="sm" onClick={() => convertToCanvas(activeSlide)}>
                   <PenLine className="h-3.5 w-3.5" />
                   Edit freely
                 </Button>
               )}
-            </div>
-            <div className="inline-flex rounded-md border border-rule bg-paper-subtle p-0.5">
-              <button
-                type="button"
-                onClick={() => setCanvasView("2d")}
-                className={`rounded-sm px-3 py-1 font-sans text-xs font-medium ${
-                  canvasView === "2d"
-                    ? "bg-white text-ink"
-                    : "text-ink-muted hover:text-ink"
-                }`}
-              >
-                2D Slide
-              </button>
-              <button
-                type="button"
-                onClick={() => setCanvasView("3d")}
-                className={`rounded-sm px-3 py-1 font-sans text-xs font-medium ${
-                  canvasView === "3d"
-                    ? "bg-white text-ink"
-                    : "text-ink-muted hover:text-ink"
-                }`}
-              >
-                3D View
-              </button>
             </div>
           </div>
 
@@ -447,17 +415,6 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
               <AssetOverlayDrawer
                 asset={previewAsset}
                 onClose={() => setPreviewAssetId(null)}
-              />
-            </div>
-          ) : canvasView === "3d" ? (
-            <div className="h-[360px] overflow-hidden rounded-md border border-rule">
-              <SpatialStageRig
-                slides={activeDeck.slides}
-                assets={activeDeck.assets}
-                activeSlideIndex={currentSlideIndex}
-                activeAssetId={previewAssetId}
-                uploadSignal={uploadSignal}
-                onSelectSlide={(idx) => setCurrentSlideIndex(idx)}
               />
             </div>
           ) : activeSlide && isCanvas ? (
