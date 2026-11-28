@@ -1,0 +1,17 @@
+{
+  "title": "Stage Manager",
+  "slides": [
+    { "title": "Stage Manager", "subtitle": "Your AI stage manager. You talk, your presentation follows.", "keywords": ["title", "intro", "start", "beginning"] },
+    { "title": "Problem", "bullets": ["Presenters are tied to the laptop or a clicker", "Switching between slides, sheets and demos breaks the flow", "Every switch is a moment the room stops listening"], "keywords": ["pain", "why"] },
+    { "title": "Solution", "bullets": ["Speak naturally, and the screen follows", "Slides, spreadsheets and demos, all by voice", "No clicker, no walking back to the laptop"], "keywords": ["product", "what we built"] },
+    { "title": "How it works", "bullets": ["VoiceOS hears the presenter", "Stage Manager turns intent into a screen change", "The deck updates in under a second"], "keywords": ["architecture", "tech", "technology"] },
+    { "title": "Traction", "bullets": ["Sample numbers, see the Metrics sheet", "Built at TerminalX 2026"], "keywords": ["growth", "users", "results"] },
+    { "title": "Pricing", "bullets": ["Free for students", "Pro: $8 per month", "Teams: $20 per seat"], "keywords": ["price", "cost", "plans", "business model"] },
+    { "title": "Team", "bullets": ["Voice and agent", "Frontend", "Design and demo"], "keywords": ["people", "who we are", "founders"] },
+    { "title": "The Ask", "bullets": ["Try it on your next pitch", "Questions?"], "keywords": ["ask", "close", "end", "questions", "thank you"] }
+  ],
+  "assets": [
+    { "id": "metrics", "name": "Metrics", "kind": "sheet", "aliases": ["numbers", "kpis", "the sheet", "spreadsheet", "data", "stats"] },
+    { "id": "demo", "name": "Demo", "kind": "video", "aliases": ["product demo", "video", "walkthrough", "the demo"] }
+  ]
+}
