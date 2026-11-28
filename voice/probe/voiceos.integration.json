@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "dev.terminalx.voice-probe",
+  "version": "0.1.0",
+  "name": "Voice Probe",
+  "summary": "Hackathon test tool: logs what VoiceOS hears (agent transcripts, and dictation while a browser or TextEdit is in front) to a local file. Never sends anything off this Mac.",
+  "publisher": { "id": "pub_terminalx", "name": "TerminalX team" },
+  "supportedPlatforms": ["darwin"],
+  "runtime": { "kind": "local-mcp", "command": "bun", "args": ["server.ts"] },
+  "permissions": [{ "kind": "transcript", "scope": "all" }],
+  "hooks": {
+    "transcript": {},
+    "dictation": { "apps": ["com.google.Chrome", "com.apple.Safari", "company.thebrowser.Browser", "com.apple.TextEdit"] },
+    "turnComplete": {}
+  },
+  "asr": { "vocabulary": ["Voice Probe", "metrics"] },
+  "tools": [
+    {
+      "name": "next_slide",
+      "title": "Next slide",
+      "description": "Advance the live presentation to the next slide. Use when the presenter says next slide, move on, moving on, or let's continue. Not for a named or numbered slide.",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+    },
+    {
+      "name": "open_asset",
+      "title": "Open asset",
+      "description": "Show a registered presentation asset on screen over the slides. Registered assets: Metrics (spreadsheet; also called numbers, KPIs, the sheet) and Demo (video). Use when the presenter says pull up, open, show, or let's look at one of them, or announces they will go over it now.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["asset"],
+        "properties": {
+          "asset": { "type": "string", "enum": ["Metrics", "Demo"], "description": "Which registered asset to show." }
+        },
+        "additionalProperties": false
+      }
+    }
+  ]
+}

@@ -46,3 +46,6 @@ next-env.d.ts
 .eslintcache
 .turbo
 .swc
+
+# voice probe logs hold real transcripts
+*.jsonl
