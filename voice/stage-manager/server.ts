@@ -131,6 +131,18 @@ const remember = (cmd: Cmd, heard: string, source: string) => {
   lastAction = { said: clean(heard), cmd: JSON.stringify(cmd), t: Date.now(), source };
 };
 
+// Chrome sometimes runs on past the command ("go back to slides though they ran out"). After a
+// wake word the speech is addressed to us, so accept the longest leading run of 2+ words that is a
+// whole command. Push-to-talk keeps exact matching.
+function resolvePrefix(command: string): Cmd | null {
+  const words = clean(command).split(" ");
+  for (let n = words.length - 1; n >= 2; n--) {
+    const cmd = matchFixed(words.slice(0, n).join(" "));
+    if (cmd) return cmd;
+  }
+  return null;
+}
+
 function ambient(heard: string) {
   if (!pageConnected()) return;
   const parts = heard.split(WAKE).map((s) => s.replace(/^[\s,.:!?-]+/, "").trim());
@@ -146,7 +158,7 @@ function ambient(heard: string) {
   // A bare "Jarvis" (Chrome finalised it alone after a pause) arms the next phrase for 4 s.
   const command = parts.length < 2 ? parts[0] : parts.slice(1).filter(Boolean).pop() ?? "";
   if (!command) { armedUntil = Date.now() + 4000; return; }
-  const cmd = command ? resolve(command) : null;
+  const cmd = resolve(command) ?? resolvePrefix(command);
   if (!cmd) {
     log("wake_ignored", { heard: command });
     // The presenter meant this for us: say so quietly on the deck instead of doing nothing.
