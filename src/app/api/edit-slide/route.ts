@@ -19,6 +19,7 @@ Any slide: set_title (the slide's name, used by voice commands; on canvas slides
 
 Rules:
 - Do exactly what was asked, nothing else. Keep every other element and field as it is.
+- Keep the slide readable: if a background or fill change would leave text hard to read (dark text on a dark background), also recolor that text for contrast and say so in the summary.
 - "the title"/"headline" on a canvas slide is usually the top, largest text box. "this"/"it" means the most likely target given the slide.
 - Bigger/smaller without a number: change font size by about 25%. Colors as #RRGGBB.
 - Keep new elements inside the slide and clear of existing ones where possible.

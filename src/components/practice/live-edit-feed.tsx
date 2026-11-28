@@ -22,7 +22,7 @@ const STATUS: Record<LiveEditEntry["status"], { label: string; cls: string }> = 
   undone: { label: "Undone", cls: "opacity-60" },
 };
 
-/** Sidebar feed of live slide edits made in Practice by voice or typing. */
+/** Sidebar feed of live slide edits made during a presentation, by voice or typing. */
 export function LiveEditFeed({ entries, canUndo, onUndo, canRedo, onRedo, onSubmit, dark }: LiveEditFeedProps) {
   const [text, setText] = useState("");
   const border = dark ? "border-[#262932]" : "border-rule";

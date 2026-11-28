@@ -1,5 +1,5 @@
 /**
- * The typed edit box in Practice: does this read like navigation ("next slide") rather than an edit?
+ * The typed edit box in Present: does this read like navigation ("next slide") rather than an edit?
  * Spoken requests are routed by the voice server (voice/stage-manager/server.ts), which owns the
  * wake word, the product-name guard and the edit-vs-navigation rule.
  */

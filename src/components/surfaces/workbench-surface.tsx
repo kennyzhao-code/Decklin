@@ -9,7 +9,6 @@ import {
   Copy,
   Eye,
   Maximize2,
-  Mic,
   PenLine,
   Plus,
   Trash2,
@@ -253,17 +252,6 @@ export function WorkbenchSurface({ deckId }: WorkbenchSurfaceProps) {
               </div>
             </DialogContent>
           </Dialog>
-
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              router.push(`/practice/${activeDeck.id}`);
-            }}
-          >
-            <Mic className="h-3.5 w-3.5" />
-            Practice
-          </Button>
 
           <Button
             variant="default"

@@ -35,8 +35,8 @@ type ServerMessage = { type: string; state?: StageState; cmd?: { type: string } 
 export type RoomSpeech = { utterances: { id: string; text: string }[]; status: string; backend: string; error?: string | null };
 
 /**
- * `edits`: the live-edit engine (Practice). Leave it out to turn voice editing off (Present): edit
- * requests are then ignored with a short note, while navigation, assets and app switching still work.
+ * `edits`: the live-edit engine (Present). Leave it out to turn voice editing off: edit requests
+ * are then ignored with a short note, while navigation, assets and app switching still work.
  */
 export function VoiceBridge({ edits = null, roomSpeech = null }: { edits?: ReturnType<typeof useLiveEdits> | null; roomSpeech?: RoomSpeech | null }) {
   const podium = usePodium();

@@ -2,11 +2,14 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Maximize2, Mic, Minimize2, Radio, Undo2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Maximize2, Mic, Minimize2, Radio, Sparkles, Undo2, X } from "lucide-react";
 import { SlideRenderer } from "@/components/stage/slide-renderer";
 import { AssetOverlayDrawer } from "@/components/stage/asset-overlay-drawer";
 import { TranscriptPanel } from "@/components/stage/transcript-panel";
 import { VoiceBridge } from "@/components/stage/voice-bridge";
+import { LiveEditFeed } from "@/components/practice/live-edit-feed";
+import { useLiveEdits } from "@/lib/live-edit/use-live-edits";
+import { looksLikeNavigation } from "@/lib/live-edit/voice";
 import { usePodium } from "@/context/podium-context";
 import { useSessionRecorder } from "@/lib/session/use-session-recorder";
 import type { SessionAction, TranscriptBackend } from "@/lib/session/types";
@@ -16,8 +19,9 @@ interface PresentSurfaceProps {
 }
 
 /**
- * Locked-down, true full-screen live presentation mode.
- * Zero editing controls, zero sidebars, zero fluff — just the stage, VoiceBridge, and a minimal corner HUD.
+ * Full-screen presentation mode (also used for rehearsal: Practice was merged into it).
+ * The stage, VoiceBridge and a minimal corner HUD. "Decklin, <edit>" edits the slide on screen;
+ * each edit opens the Live edits sidebar (log, undo, redo), which can be closed again (E).
  */
 export function PresentSurface({ deckId }: PresentSurfaceProps) {
   const router = useRouter();
@@ -38,8 +42,8 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
     playDemo,
     undoLastAction,
     canUndo,
-    lastCue,
     transcriptLog,
+    interpretNaturalUtterance,
   } = usePodium();
 
   const [recordRoom, setRecordRoom] = useState(true);
@@ -88,8 +92,26 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
 
   const [isFullscreen, setIsFullscreen] = useState(false);
 
-  // No live slide editing while presenting: that's Practice's job. Voice navigation, assets and
-  // app switching still work through VoiceBridge.
+  // Live slide editing by voice or typing. A new edit opens the sidebar so the presenter sees what
+  // changed and can undo it; the slide flashes when an edit lands.
+  const liveEdits = useLiveEdits();
+  const [showEdits, setShowEdits] = useState(false);
+  const newestEditId = liveEdits.entries[0]?.id;
+  useEffect(() => {
+    if (newestEditId) setShowEdits(true);
+  }, [newestEditId]);
+  const [flash, setFlash] = useState(false);
+  useEffect(() => {
+    if (!liveEdits.lastAppliedAt) return;
+    setFlash(true);
+    const t = setTimeout(() => setFlash(false), 900);
+    return () => clearTimeout(t);
+  }, [liveEdits.lastAppliedAt]);
+  // Typed box in the sidebar: navigation runs locally, anything else is an edit.
+  const runTyped = (text: string) => {
+    if (looksLikeNavigation(text)) interpretNaturalUtterance(text);
+    else liveEdits.run(text, "typed");
+  };
 
   // Switch decks only when the URL names a different one: setActiveDeckId also resets the slide to
   // 1, and every voice edit changes `decks`.
@@ -155,6 +177,9 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
   // Strictly navigation (including clicker PageDown/PageUp) + undo + fullscreen keyboard controls
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
+      // Typing in the sidebar's edit box: keys belong to the box, not the stage.
+      const tag = document.activeElement?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA") return;
       // Clickers send PageDown/PageUp.
       if (e.key === "ArrowRight" || e.key === "PageDown" || e.key === " ") {
         e.preventDefault();
@@ -178,6 +203,9 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
       } else if (e.key.toLowerCase() === "t") {
         e.preventDefault();
         setShowTranscript((v) => !v);
+      } else if (e.key.toLowerCase() === "e") {
+        e.preventDefault();
+        setShowEdits((v) => !v);
       }
     };
     window.addEventListener("keydown", handler);
@@ -198,10 +226,14 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
       className="fixed inset-0 z-50 flex h-screen w-screen flex-col overflow-hidden bg-[#F8F9FB] p-4 sm:p-6 md:p-8"
     >
       {/* Voice: inside the stage so its status note stays visible in fullscreen. */}
-      <VoiceBridge roomSpeech={recordRoom ? recorder : null} />
+      <VoiceBridge roomSpeech={recordRoom ? recorder : null} edits={liveEdits} />
       {/* Full-Screen Live Slide or Summoned Asset */}
       <div className="relative flex flex-1 gap-4 overflow-hidden">
-        <div className="relative flex-1 overflow-hidden">
+        <div
+          className={`relative flex-1 overflow-hidden rounded-lg transition-shadow duration-500 ${
+            flash ? "ring-4 ring-cobalt/40" : "ring-0 ring-transparent"
+          }`}
+        >
         {activeAsset ? (
           <AssetOverlayDrawer
             asset={activeAsset}
@@ -227,6 +259,30 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
           )
         )}
         </div>
+
+        {showEdits && (
+          <aside className="flex w-80 shrink-0 flex-col overflow-y-auto rounded-lg border border-rule bg-white/95 p-4 text-ink">
+            <div className="mb-2 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setShowEdits(false)}
+                title="Hide edits (E)"
+                aria-label="Hide live edits"
+                className="rounded-md p-1 text-ink-muted hover:bg-paper-subtle hover:text-ink"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <LiveEditFeed
+              entries={liveEdits.entries}
+              canUndo={liveEdits.canUndo}
+              onUndo={liveEdits.undo}
+              canRedo={liveEdits.canRedo}
+              onRedo={liveEdits.redo}
+              onSubmit={runTyped}
+            />
+          </aside>
+        )}
 
         {showTranscript && (
           <div className="hidden w-80 shrink-0 bg-white/95 text-ink lg:flex">
@@ -278,11 +334,32 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
           </span>
         </button>
 
-        {lastCue && (
-          <span className="hidden max-w-[220px] truncate border-l border-rule pl-2 font-sans text-xs text-ink-muted sm:inline">
-            {lastCue.utterance}
+        {/* Previous / next slide (same as ← → and a clicker). */}
+        <span className="inline-flex items-center gap-0.5 border-l border-rule pl-1.5">
+          <button
+            type="button"
+            onClick={() => prevSlide()}
+            disabled={currentSlideIndex === 0 && !activeAssetId}
+            title="Previous slide (←)"
+            aria-label="Previous slide"
+            className="rounded p-0.5 text-ink-muted hover:bg-paper-subtle hover:text-ink disabled:opacity-30"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          <span className="min-w-[2.5rem] text-center font-sans text-xs tabular-nums text-ink-muted">
+            {currentSlideIndex + 1} / {activeDeck.slides.length}
           </span>
-        )}
+          <button
+            type="button"
+            onClick={() => nextSlide()}
+            disabled={currentSlideIndex >= activeDeck.slides.length - 1 && !activeAssetId}
+            title="Next slide (→)"
+            aria-label="Next slide"
+            className="rounded p-0.5 text-ink-muted hover:bg-paper-subtle hover:text-ink disabled:opacity-30"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        </span>
 
         {canUndo && (
           <button
@@ -295,6 +372,18 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
             <span>Undo</span>
           </button>
         )}
+
+        <button
+          type="button"
+          onClick={() => setShowEdits((v) => !v)}
+          title={showEdits ? "Hide live edits (E)" : "Show live edits (E)"}
+          className={`inline-flex items-center gap-1 border-l border-rule pl-2 font-sans text-xs ${
+            showEdits ? "text-cobalt" : "text-ink-muted hover:text-ink"
+          }`}
+        >
+          <Sparkles className="h-3.5 w-3.5" />
+          <span>Edits{liveEdits.entries.length > 0 ? ` (${liveEdits.entries.length})` : ""}</span>
+        </button>
 
         <button
           type="button"

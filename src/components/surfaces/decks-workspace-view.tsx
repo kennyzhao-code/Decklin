@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import {
   Copy,
   Maximize2,
-  Mic,
   Pencil,
   Search,
   Trash2,
@@ -50,11 +49,6 @@ export function DecksWorkspaceView() {
   const openStudio = (deckId: string) => {
     setActiveDeckId(deckId);
     router.push(`/studio/${deckId}`);
-  };
-
-  const launchPractice = (deckId: string) => {
-    setActiveDeckId(deckId);
-    router.push(`/practice/${deckId}`);
   };
 
   const launchPresent = (deckId: string) => {
@@ -149,14 +143,6 @@ export function DecksWorkspaceView() {
                         >
                           <Pencil className="h-3.5 w-3.5" />
                           Edit
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => launchPractice(deck.id)}
-                        >
-                          <Mic className="h-3.5 w-3.5" />
-                          Practice
                         </Button>
                         <Button
                           variant="default"

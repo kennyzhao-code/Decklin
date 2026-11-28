@@ -136,9 +136,26 @@ export function useLiveEdits() {
   }, []);
 
   /** Undo an applied edit. Only the most recent applied edit on its slide can be undone. */
+  // Undo/redo from the feed shows the change: go to that edit's slide (closing any open asset)
+  // first. `jumpedTo` marks this as our own move, so it doesn't count as the presenter arriving
+  // on a new slide (which would reset what "Decklin, undo" can reach).
+  const jumpedTo = useRef<number | null>(null);
+  const showSlideOf = (entry: LiveEditEntry) => {
+    const p = latest.current;
+    if (p.activeDeck.id !== entry.deckId) return;
+    const idx = p.activeDeck.slides.findIndex((s) => s.id === entry.slideId);
+    if (idx < 0) return;
+    if (p.activeAssetId) p.closeAsset();
+    if (idx !== p.currentSlideIndex) {
+      jumpedTo.current = idx;
+      p.setCurrentSlideIndex(idx);
+    }
+  };
+
   const undo = useCallback((id: string) => {
     const entry = entriesRef.current.find((e) => e.id === id);
     if (!entry?.before || !canUndo(entriesRef.current, entry)) return;
+    showSlideOf(entry);
     const current = latest.current.decks
       .find((d) => d.id === entry.deckId)
       ?.slides.find((s) => s.id === entry.slideId);
@@ -151,6 +168,7 @@ export function useLiveEdits() {
   const redo = useCallback((id: string) => {
     const entry = entriesRef.current.find((e) => e.id === id);
     if (!entry?.after || !canRedo(entriesRef.current, entry)) return;
+    showSlideOf(entry);
     const current = latest.current.decks
       .find((d) => d.id === entry.deckId)
       ?.slides.find((s) => s.id === entry.slideId);
@@ -165,7 +183,11 @@ export function useLiveEdits() {
   const navAt = useRef(0);
   const [, rerender] = useState(0);
   useEffect(() => {
-    navAt.current = Date.now();
+    if (jumpedTo.current === podium.currentSlideIndex) {
+      jumpedTo.current = null; // our undo/redo jump, not the presenter moving on
+    } else {
+      navAt.current = Date.now();
+    }
     rerender((n) => n + 1);
   }, [podium.currentSlideIndex, podium.activeDeck.id]);
   const onScreen = (e: LiveEditEntry) => {

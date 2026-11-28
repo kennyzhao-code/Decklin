@@ -2,7 +2,7 @@
 
 import React from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { FolderKanban, Maximize2, Mic, SlidersHorizontal } from "lucide-react";
+import { FolderKanban, Maximize2, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { usePodium } from "@/context/podium-context";
 
@@ -66,22 +66,13 @@ export function NavigationHeader() {
           </nav>
         </div>
 
-        {/* Practice and Present act on one deck. The decks list offers both on
-            every row; a second global pair there only asks "which deck?" */}
+        {/* Present acts on one deck. The decks list offers it on every row;
+            a second global button there only asks "which deck?" */}
         {inStudio && (
           <div className="flex items-center gap-2">
             <span className="hidden text-sm text-ink-muted md:inline mr-1">
               {activeDeck.title}
             </span>
-
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => navigateTo(`/practice/${activeDeck.id}`)}
-            >
-              <Mic className="h-3.5 w-3.5" />
-              Practice
-            </Button>
 
             <Button
               variant="default"
