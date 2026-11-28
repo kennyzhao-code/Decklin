@@ -1,4 +1,5 @@
 import type { StoredBrief } from "@/lib/deck-builder/types";
+import { DECKLIN_PITCH_DECK } from "@/lib/decklin-pitch";
 
 export type SlideLayoutType =
   | "cover"
@@ -308,6 +309,7 @@ export const EXAMPLE_DECK: PitchDeck = {
 };
 
 export const STARTER_DECKS: PitchDeck[] = [
+  DECKLIN_PITCH_DECK,
   EXAMPLE_DECK,
   {
     id: "starter-product-review",
