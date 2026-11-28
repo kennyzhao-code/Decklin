@@ -6,17 +6,19 @@ Working notes from the hackathon. The public overview is the root [README](../RE
 TerminalX26 hackathon project: a voice-controlled pitch assistant.
 
 A personal AI stage manager for presenters. You talk; your slides, sheets and demo follow.
-The vision is in [`project_vision.md`](../project_vision.md). The full plan is in
+The vision is in [`PROJECT_VISION.md`](PROJECT_VISION.md). The full plan is in
 [`docs/ARCHITECTURE_PLAN.md`](ARCHITECTURE_PLAN.md).
 
 ## Who's working on what
 
 | Area | Owner | Where | Status |
 |---|---|---|---|
-| **Voice + agent** | Sparsh | `voice/` | Working end to end by voice in VoiceOS |
-| **Web app (Decklin)** | Kenny, Andy | repo root (Next.js) | Initial design; voice bridge in `src/components/stage/voice-bridge.tsx` |
-| **Session notes** | Parth, Andy | `src/lib/session/`, `src/app/api/notes`, `/notes/[sessionId]` | Working: Deepgram transcript → notes + follow-up email |
-| Deck content, metrics sheet, demo video, demo script | Anyone free | | Open |
+| **Voice + agent** | Sparsh | `voice/`, `src/components/stage/voice-bridge.tsx` | Done: wake word, VoiceOS push-to-talk, app switching, voice edits routing |
+| **Web app** | Kenny | `src/app/`, `src/components/surfaces/` | Done: home, Studio, Present |
+| **Deck drafting + live edits** | Andy | `src/lib/deck-builder/`, `src/lib/live-edit/`, `src/components/editor/` | Done: AI deck drafts, canvas editor, voice/typed edits with undo/redo |
+| **Session notes** | Parth | `src/lib/session/`, `src/app/api/notes`, `/notes/[sessionId]` | Done: room transcript → notes, follow-up email, deck fixes |
+| **Slide transitions, branding** | Mahek | `public/decklin-logo.png`, `feat/slide-transitions` | Logo done; transitions on a branch |
+| **Demo video** | Parth, Sparsh | `demo-video/` | In progress |
 
 
 ### Session notes (`src/lib/session/`)
@@ -46,8 +48,8 @@ Everything from the presenter's voice to a change on screen:
 ### Frontend: the web app
 The real deck UI. The voice side only needs the web app to speak the WebSocket contract in
 [plan section 8](ARCHITECTURE_PLAN.md#8-web-app-contract-for-the-frontend-owner):
-receive `cmd` messages, render them, and report state. `voice/stage-manager/deck.html` is a
-throwaway stand-in that already speaks a simplified version of it. Use it as a reference, and
+receive `cmd` messages, render them, and report state. (Built: `src/components/stage/voice-bridge.tsx`.)
+`voice/stage-manager/deck.html` is the original throwaway stand-in. Use it as a reference, and
 replace it.
 
 ## Web app: Decklin (repo root)
@@ -110,9 +112,11 @@ close, Z undo. With VoiceOS installed, the same deck is driven by voice. See
 ## Repo layout
 
 ```
-project_vision.md          the vision
+docs/PROJECT_VISION.md     the vision
 docs/ARCHITECTURE_PLAN.md  architecture, tools, prompting, safety, web app contract, spikes
 docs/research/             what we learned about VoiceOS
 voice/stage-manager/       VoiceOS integration + stage server + stand-in deck (Sparsh)
 voice/probe/               logs everything VoiceOS sends, for testing (Sparsh)
+examples/                  sample notes + metrics CSV for "Build with Decklin" (fictional data)
+demo-video/                Remotion project for the 60-second demo video
 ```

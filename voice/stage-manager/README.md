@@ -7,8 +7,8 @@ A sample deck you can drive with your voice through VoiceOS. One folder, no depe
 | `voiceos.integration.json` | The manifest VoiceOS installs: 8 tools + the transcript hook |
 | `server.ts` | The MCP server VoiceOS runs: tools, the hook, the agent instructions |
 | `stage.ts` | What's on screen (one `dispatch()` for voice, hook and keyboard) + the page server |
-| `deck.json` | The sample deck: slide titles/keywords and the assets (Metrics, Demo) |
-| `deck.html` | The sample deck page (placeholder until the real frontend lands) |
+| `deck.json` | The stand-in deck, used until the web app sends its own deck (`hello`) |
+| `deck.html` | A stand-in deck page at http://127.0.0.1:4317 (the Decklin web app is the real one) |
 | `deploy.ts` | Bundles everything into one `server.ts` and copies it into the VoiceOS app folder (see Run it) |
 | `standalone.ts` | Runs the deck server without VoiceOS (keyboard and the "Decklin" wake word work) |
 
@@ -21,8 +21,9 @@ A sample deck you can drive with your voice through VoiceOS. One folder, no depe
    bundling everything into one `server.ts` (VoiceOS keeps only a fixed set of file names when it copies an app) and keeping that app's id, runtime and icon. Then toggle the app off and on, or restart VoiceOS (the current app has no Reload button). Repeat `bun deploy.ts`
    + toggle after every edit here. Don't use **Edit with AI** on it, because that regenerates the folder.
    (Install this one, not `voice/probe` as well: two transcript hooks would both run.)
-2. Open **http://127.0.0.1:4317** in Chrome and make it fullscreen. The deck only shows while
-   VoiceOS is running the integration.
+2. Run the Decklin web app (`npm run dev` at the repo root), open a deck in Chrome and click
+   **Present**. (http://127.0.0.1:4317 still serves a bare stand-in deck, handy for testing the
+   voice server alone.)
 3. Talk, either way:
    - **Wake word, no keys:** in Decklin's Present mode, just say "Decklin, next slide",
      "Decklin, pull up the metrics". Chrome listens (allow the mic once); only a command that
@@ -59,8 +60,8 @@ Run both: VoiceOS runs this server; `npm run dev` at the repo root, then open a 
 | "show them the numbers thing", "what's on the next slide?" | agent | VoiceOS agent picks a tool, using the slide list our hook adds |
 | anything while the demo plays | hook | blocked, except pause / close / undo |
 
-Keys on the page: → ← (and clicker PageUp/PageDown), 1–8, M metrics, D demo, P play/pause,
-Esc close, Z undo. A pill bottom-right shows what was heard and what it did.
+Keys in Present are listed in the root README. (The stand-in page at :4317 also takes 1–8,
+M metrics, D demo, P play/pause.)
 
 ## Log
 
@@ -76,8 +77,8 @@ It holds real transcripts, so it stays on this Mac (`*.jsonl` is git-ignored).
 
 "Decklin, change the headline to Retention up 40%", "Decklin, add a bullet: launched in three
 cities", "Decklin, make the title bold", "Decklin, make that number red", "Decklin, center the
-headline", "Decklin, increase the font size", "Decklin, undo", "Decklin, redo". Works in Present and
-Practice (Practice also shows the edit feed and a typed box).
+headline", "Decklin, increase the font size", "Decklin, undo", "Decklin, redo". Works in Present (the Live
+edits sidebar shows each edit, with undo/redo and a typed box).
 
 - One engine for spoken and typed edits: Andy's live edit (`src/lib/live-edit/`, `/api/edit-slide`).
   Needs `TERMINALX26_API_KEY` in `.env` at the repo root; restart `npm run dev` after adding it. The

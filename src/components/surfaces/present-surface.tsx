@@ -166,7 +166,7 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
     // Everything the voice lane acted on: spoken edits plus stage commands. A
     // sentence that moved the deck was spoken to Decklin, not to the room.
     const executed = liveEdits.entries.map((e) => e.instruction);
-    const savedId = recorder.finish(actions, executed);
+    const savedId = recorder.finish(actions, executed, activeDeck.slides.map((s) => s.title));
     router.push(savedId ? `/notes/${savedId}` : `/studio/${activeDeck.id}`);
   };
 
@@ -184,6 +184,7 @@ export function PresentSurface({ deckId }: PresentSurfaceProps) {
       // Typing in the sidebar's edit box: keys belong to the box, not the stage.
       const tag = document.activeElement?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA") return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return; // Cmd+Z, Cmd+F… belong to the browser
       // Clickers send PageDown/PageUp.
       if (e.key === "ArrowRight" || e.key === "PageDown" || e.key === " ") {
         e.preventDefault();

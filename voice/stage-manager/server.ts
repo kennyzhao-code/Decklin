@@ -262,7 +262,7 @@ const FILLER = /^(okay|ok|so|um|uh|alright|all right|please|hey|yeah|right)$/;
 // An edit must say what it edits, or use "it/that/this" right after the verb: "Decklin, make no
 // mistake, this market is huge" and push-to-talk dictation ("add milk to the list") are not edits.
 // Verb forms Chrome actually writes count too (live test: "changed the headline to …").
-const EDIT_NOUN = "headline|heading|title|subtitle|bullets?|points?|stats?|number|figure|slide|text|line|first|second|third|last|background|font|colou?r|box|shape|notes|image|logo";
+const EDIT_NOUN = "headline|heading|title|subtitle|bullets?|points?|stats?|number|figure|slide|text|line|first|second|third|last|background|font|colou?r|box|shape|notes|image|logo|typos?|spelling|grammar|word|sentence";
 const EDIT_RE = new RegExp(
   // Verbs that are never navigation: must name what they edit, or say it/that/this right after.
   "^(?:(?:chang(?:e|ed|es)|ma(?:ke|kes|de)|renam(?:e|ed|es)|replac(?:e|ed|es)|add(?:ed|s)?|remov(?:e|ed|es)|delet(?:e|ed|es)|updat(?:e|ed|es)|sets?|rewrit(?:e|es|ten)|edit(?:ed|s)?|puts?|insert(?:ed|s)?|swap(?:ped|s)?|drop(?:ped|s)?|fix(?:ed|es)?|shorten(?:ed|s)?|retitled?|reword(?:ed|s)?" +

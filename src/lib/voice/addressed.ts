@@ -13,7 +13,7 @@
  */
 
 /** Wake word plus the spellings speech recognition actually produces for it. */
-export const WAKE = /\b(?:decklin|decklyn|declan|deckland|deck lin|deck land|deckling|deck lynn)\b(?!['’]s\b)/i;
+export const WAKE = /\b(?:decklin|decklyn|declan|decklan|deckland|deck lin|deck land|deckling|deck lynn)\b(?!['’]s\b)/i;
 
 /**
  * What speech recognition writes instead of "Decklin" when it has never heard
@@ -34,7 +34,7 @@ const STARTS_LIKE_COMMAND =
   /^(bold|italici[sz]e|italic|underline|highlight|next|previous|back|open|show|pull|bring|close|play|pause|stop|resume|start|jump|skip|go|move|undo|redo|switch|return|look|slide)\b/i;
 
 const EDIT_NOUN =
-  "headline|heading|title|subtitle|bullets?|points?|stats?|number|figure|slide|text|line|first|second|third|last|background|font|colou?r|box|shape|notes|image|logo";
+  "headline|heading|title|subtitle|bullets?|points?|stats?|number|figure|slide|text|line|first|second|third|last|background|font|colou?r|box|shape|notes|image|logo|typos?|spelling|grammar|word|sentence";
 
 /** "change the headline to …", "make it yellow" — an edit names what it edits. */
 const EDIT_RE = new RegExp(
@@ -60,9 +60,12 @@ export interface Addressed {
  * keyboard") stays in the transcript, because the words after the wake word are
  * not a command.
  */
+/** "Back to the slides" works without the wake word while another app is in front (server rule). */
+const RETURN_ONLY = /^(?:(?:all right|alright|ok|okay|now|so)[\s,]+)?(?:let'?s )?(?:(?:go|come|head|switch) )?back(?: to (?:the )?(?:slides?|presentation|deck|slide deck|chrome|browser))?[\s.!]*$/i;
+
 export function classifyUtterance(text: string): Addressed {
   const match = WAKE.exec(text);
-  if (!match) return { addressed: false, kind: null };
+  if (!match) return RETURN_ONLY.test(text.trim()) ? { addressed: true, kind: "command" } : { addressed: false, kind: null };
 
   // Only what follows the wake word can be the instruction.
   const after = text
@@ -93,6 +96,21 @@ export function matchesExecuted(text: string, executed: string[]): boolean {
   return executed.some((e) => {
     const ran = squash(e);
     if (ran.length < 4) return false;
-    return said === ran || said.includes(ran) || ran.includes(said);
+    // Containment counts only when the two are about the same length: Chrome often finalises a long
+    // stretch of talk together with the command ("…say it out loud, Decklin, fix the typo"), and
+    // that line is mostly talk to the room, not an instruction.
+    const close = Math.min(said.length, ran.length) / Math.max(said.length, ran.length) >= 0.6;
+    return said === ran || (close && (said.includes(ran) || ran.includes(said)));
   });
+}
+
+/**
+ * The part of a line said to the room before the wake word ("…say it out loud" in "…say it out
+ * loud, Decklin, fix the typo"), or "" when there's too little to be talk.
+ */
+export function talkBeforeWake(text: string): string {
+  const match = WAKE.exec(text);
+  if (!match) return "";
+  const before = text.slice(0, match.index).replace(/[\s,.:;!?-]+$/, "").trim();
+  return before.split(/\s+/).filter(Boolean).length >= 3 ? before : "";
 }

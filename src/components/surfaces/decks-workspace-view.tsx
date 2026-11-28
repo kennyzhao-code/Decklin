@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowUpRight, Copy, Maximize2, Pencil, Search, Trash2, Upload } from "lucide-react";
+import { ArrowUpRight, Copy, Maximize2, Pencil, RotateCcw, Search, Trash2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NewDeckDialog } from "@/components/deck-creation/new-deck-dialog";
@@ -11,7 +11,8 @@ import { SlideRenderer } from "@/components/stage/slide-renderer";
 import { usePodium } from "@/context/podium-context";
 import { parseFilesIntoDeck } from "@/lib/deck-importer";
 import type { PitchDeck } from "@/lib/pitch-data";
-import { loadSessions, type SessionRecord } from "@/lib/session/types";
+import { DECKLIN_PITCH_DECK } from "@/lib/decklin-pitch";
+import { loadSessions, roomSpeech, type SessionRecord } from "@/lib/session/types";
 
 /** Slides render at stage size and are scaled down, so a thumbnail looks exactly like Present. */
 const STAGE_W = 1280;
@@ -19,7 +20,7 @@ const STAGE_H = 720;
 
 export function DecksWorkspaceView() {
   const router = useRouter();
-  const { decks, activeDeck, setActiveDeckId, importDeck, deleteDeck, duplicateDeck } = usePodium();
+  const { decks, activeDeck, setActiveDeckId, importDeck, deleteDeck, duplicateDeck, resetPitchDeck } = usePodium();
   const [searchQuery, setSearchQuery] = useState("");
 
   const q = searchQuery.toLowerCase();
@@ -75,6 +76,7 @@ export function DecksWorkspaceView() {
             onPresent={() => launchPresent(deck.id)}
             onDuplicate={() => duplicateDeck(deck.id)}
             onDelete={() => deleteDeck(deck.id)}
+            onReset={deck.id === DECKLIN_PITCH_DECK.id ? resetPitchDeck : undefined}
           />
         ))}
         <ImportTile onImport={importDeck} />
@@ -99,6 +101,7 @@ function DeckCard({
   onPresent,
   onDuplicate,
   onDelete,
+  onReset,
 }: {
   deck: PitchDeck;
   selected: boolean;
@@ -107,6 +110,8 @@ function DeckCard({
   onPresent: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
+  /** Built-in demo deck only: restore it as shipped (e.g. between demo takes). */
+  onReset?: () => void;
 }) {
   const cover = deck.slides[0];
   return (
@@ -130,6 +135,11 @@ function DeckCard({
 
       {/* Secondary actions surface on hover or keyboard focus, so the card stays quiet at rest. */}
       <div className="absolute right-2 top-2 flex gap-1 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
+        {onReset && (
+          <IconAction label="Reset to original" onClick={onReset}>
+            <RotateCcw className="h-3.5 w-3.5" />
+          </IconAction>
+        )}
         <IconAction label="Duplicate" onClick={onDuplicate}>
           <Copy className="h-3.5 w-3.5" />
         </IconAction>
@@ -326,7 +336,8 @@ function sessionLine(s: SessionRecord) {
     const min = Math.max(1, Math.round((Date.parse(s.endedAt) - Date.parse(s.startedAt)) / 60000));
     parts.push(`${min} min`);
   }
-  parts.push(`${s.utterances.length} ${s.utterances.length === 1 ? "line" : "lines"}`);
+  const lines = roomSpeech(s).length;
+  parts.push(`${lines} ${lines === 1 ? "line" : "lines"}`);
   if (s.notes) {
     const n = s.notes.questions.length;
     parts.push(n === 0 ? "no questions" : `${n} ${n === 1 ? "question" : "questions"}`);

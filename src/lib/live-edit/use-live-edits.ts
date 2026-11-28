@@ -39,7 +39,7 @@ const restorePatch = (before: PitchSlide, current: PitchSlide | undefined): Part
 };
 
 /**
- * Live slide editing (Practice and Present): "Decklin, <edit>" (or typed text) goes to
+ * Live slide editing in Present: "Decklin, <edit>" (or typed text) goes to
  * /api/edit-slide, the returned ops are applied to the slide that was on screen, and each
  * request becomes an entry in a feed with undo and redo.
  */
