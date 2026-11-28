@@ -183,7 +183,132 @@ export function createBlankDeck(
   };
 }
 
+/**
+ * The example pitch used in Decklin's demo video: a made-up seed-stage startup with numbers that
+ * agree across the slides, the metrics sheet and the Excel model the presenter switches to.
+ */
+export const EXAMPLE_DECK: PitchDeck = {
+  id: "example-fieldnote-seed",
+  title: "Fieldnote: Seed Round",
+  occasion: "Investor pitch",
+  updatedAt: "2026-11-28",
+  sourceFormat: "STUDIO",
+  assets: [
+    {
+      id: "asset-fieldnote-metrics",
+      key: "metrics",
+      title: "Fieldnote traction, 2026",
+      kind: "spreadsheet",
+      openBehavior: "overlay",
+      voiceAliases: ["metrics", "traction", "numbers", "the numbers", "revenue"],
+      url: "",
+      notes: "Quarterly traction. The full model is in Excel.",
+      spreadsheetHeaders: ["Metric", "Q1", "Q2", "Q3", "Q4"],
+      spreadsheetRows: [
+        { col1: "Paying contractors", col2: "18", col3: "41", col4: "77", col5: "126" },
+        { col1: "MRR", col2: "$9K", col3: "$21K", col4: "$40K", col5: "$68K" },
+        { col1: "Net revenue retention", col2: "112%", col3: "119%", col4: "124%", col5: "128%" },
+        { col1: "Reports filed per week", col2: "640", col3: "1,900", col4: "4,300", col5: "8,100" },
+        { col1: "Avg time per report", col2: "11 min", col3: "4 min", col4: "90 s", col5: "30 s" },
+      ],
+    },
+  ],
+  slides: [
+    {
+      id: "fn-01",
+      index: 0,
+      code: "01",
+      section: "SEED ROUND",
+      title: "Fieldnote",
+      subtitle: "Daily site reports in 30 seconds. Superintendents talk, Fieldnote writes the report.",
+      bullets: [],
+      stats: [
+        { label: "MRR", value: "$68K", delta: "+70% QoQ" },
+        { label: "RAISING", value: "$3M", delta: "Seed" },
+      ],
+      speakerNotes: "Open with the one-liner, then go straight to the problem.",
+      topicKeywords: ["fieldnote", "intro", "cover", "opening"],
+      layout: "cover",
+    },
+    {
+      id: "fn-02",
+      index: 1,
+      code: "02",
+      section: "PROBLEM",
+      title: "Superintendents lose six hours a week to paperwork.",
+      subtitle: "Every US job site files a daily report. Most are typed up at night, from memory.",
+      bullets: [
+        "Reports are late, thin, or missing when a dispute happens",
+        "The best people on site spend their evenings on forms",
+        "Existing tools are forms on a phone, not less work",
+      ],
+      stats: [{ label: "HOURS LOST", value: "6 h", delta: "per superintendent, per week" }],
+      speakerNotes: "Make the pain concrete: the evening paperwork.",
+      topicKeywords: ["problem", "paperwork", "pain", "reports"],
+      layout: "thesis",
+    },
+    {
+      id: "fn-03",
+      index: 2,
+      code: "03",
+      section: "TRACTION",
+      title: "126 contractors pay us. None have left.",
+      subtitle: "Grown from 18 to 126 paying contractors in 2026, almost all by word of mouth.",
+      bullets: [
+        "$68K MRR, up 70% last quarter",
+        "128% net revenue retention: crews add more sites",
+        "Report time down from 11 minutes to 30 seconds",
+      ],
+      stats: [
+        { label: "MRR", value: "$68K", delta: "+70% QoQ" },
+        { label: "NET RETENTION", value: "128%", delta: "0 churned" },
+      ],
+      linkedAssetId: "asset-fieldnote-metrics",
+      speakerNotes: "Pull up the metrics sheet, then open the full model in Excel.",
+      topicKeywords: ["traction", "metrics", "growth", "revenue", "retention"],
+      layout: "metrics-callout",
+    },
+    {
+      id: "fn-04",
+      index: 3,
+      code: "04",
+      section: "PRODUCT",
+      title: "Talk for 30 seconds. Get a finished report.",
+      subtitle: "Walk the site, say what happened, and Fieldnote files it with photos, weather and crew hours.",
+      bullets: [
+        "Works offline and syncs when the site has signal",
+        "Exports to Procore and the owner's own format",
+        "Flags safety issues before they become claims",
+      ],
+      speakerNotes: "One sentence per feature; the demo carries it.",
+      topicKeywords: ["product", "how it works", "features"],
+      layout: "thesis",
+    },
+    {
+      id: "fn-05",
+      index: 4,
+      code: "05",
+      section: "THE ASK",
+      title: "Raising $3M to reach 1,000 contractors.",
+      subtitle: "18 months of runway to prove a repeatable sales motion in the Sun Belt.",
+      bullets: [
+        "Two field sales hires in Texas and Arizona",
+        "Owner-facing reporting, the next upsell",
+        "SOC 2 for enterprise general contractors",
+      ],
+      stats: [
+        { label: "RAISING", value: "$3M", delta: "Seed" },
+        { label: "TARGET", value: "1,000", delta: "contractors by 2028" },
+      ],
+      speakerNotes: "Close on the ask, then thank the room.",
+      topicKeywords: ["ask", "raise", "funding", "closing", "investment"],
+      layout: "cover",
+    },
+  ],
+};
+
 export const STARTER_DECKS: PitchDeck[] = [
+  EXAMPLE_DECK,
   {
     id: "starter-product-review",
     title: "Q4 Product & Metrics Review",
