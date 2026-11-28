@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1126 446" width="1126" height="446">
+  <!-- Stage floor -->
+  <rect x="0" y="372" width="1126" height="74" rx="16" fill="#F1F3F7"/>
+
+  <!-- Projection screen with a slide on it -->
+  <line x1="410" y1="0" x2="410" y2="14" stroke="#C9CDD6" stroke-width="3"/>
+  <line x1="740" y1="0" x2="740" y2="14" stroke="#C9CDD6" stroke-width="3"/>
+  <rect x="330" y="14" width="490" height="262" rx="12" fill="#FFFFFF" stroke="#E2E4E9" stroke-width="3"/>
+  <rect x="358" y="40" width="60" height="14" rx="4" fill="#EEF3FF"/>
+  <rect x="358" y="72" width="300" height="24" rx="6" fill="#111827"/>
+  <rect x="358" y="108" width="220" height="12" rx="6" fill="#C9CDD6"/>
+  <rect x="358" y="150" width="200" height="96" rx="8" fill="#EEF3FF"/>
+  <rect x="376" y="196" width="30" height="34" rx="3" fill="#0047FF" opacity="0.45"/>
+  <rect x="416" y="178" width="30" height="52" rx="3" fill="#0047FF" opacity="0.7"/>
+  <rect x="456" y="162" width="30" height="68" rx="3" fill="#0047FF"/>
+  <rect x="584" y="150" width="208" height="96" rx="8" fill="#F8F9FB" stroke="#E2E4E9" stroke-width="2"/>
+  <rect x="602" y="170" width="150" height="10" rx="5" fill="#C9CDD6"/>
+  <rect x="602" y="194" width="120" height="10" rx="5" fill="#C9CDD6"/>
+  <rect x="602" y="218" width="140" height="10" rx="5" fill="#C9CDD6"/>
+
+  <!-- Podium with the laptop left behind -->
+  <rect x="56" y="262" width="186" height="118" rx="10" fill="#E2E4E9"/>
+  <rect x="44" y="250" width="210" height="18" rx="6" fill="#D3D7DF"/>
+  <rect x="88" y="160" width="134" height="90" rx="8" fill="#111827"/>
+  <rect x="96" y="168" width="118" height="74" rx="4" fill="#FFFFFF"/>
+  <!-- spreadsheet on the laptop screen: the thing you'd need -->
+  <rect x="96" y="168" width="118" height="14" rx="2" fill="#0047FF"/>
+  <g stroke="#C9CDD6" stroke-width="1.5">
+    <line x1="96" y1="196" x2="214" y2="196"/>
+    <line x1="96" y1="210" x2="214" y2="210"/>
+    <line x1="96" y1="224" x2="214" y2="224"/>
+    <line x1="132" y1="182" x2="132" y2="242"/>
+    <line x1="172" y1="182" x2="172" y2="242"/>
+  </g>
+  <path d="M76 250 L234 250 L246 258 L64 258 Z" fill="#9AA0AA"/>
+
+  <!-- The walk back: dashed path from the presenter to the laptop -->
+  <path d="M858 404 C 690 420, 420 420, 262 398" fill="none" stroke="#0047FF" stroke-width="4" stroke-dasharray="2 14" stroke-linecap="round"/>
+  <path d="M276 388 L258 397 L274 410" fill="none" stroke="#0047FF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="360" y="389" width="400" height="40" rx="20" fill="#FFFFFF" stroke="#0047FF" stroke-width="2"/>
+
+  <!-- Presenter -->
+  <rect x="874" y="300" width="20" height="80" rx="10" fill="#111827"/>
+  <rect x="904" y="300" width="20" height="80" rx="10" fill="#111827"/>
+  <rect x="866" y="384" width="34" height="12" rx="6" fill="#111827"/>
+  <rect x="900" y="384" width="34" height="12" rx="6" fill="#111827"/>
+  <rect x="862" y="196" width="76" height="118" rx="30" fill="#0047FF"/>
+  <!-- arm down -->
+  <path d="M930 222 L952 292" stroke="#0047FF" stroke-width="20" stroke-linecap="round"/>
+  <circle cx="953" cy="298" r="10" fill="#E8B796"/>
+  <!-- arm raised toward the screen, holding the clicker -->
+  <path d="M874 224 L818 192" stroke="#0047FF" stroke-width="20" stroke-linecap="round"/>
+  <circle cx="812" cy="188" r="11" fill="#E8B796"/>
+  <rect x="790" y="172" width="16" height="30" rx="5" fill="#111827" transform="rotate(-30 798 187)"/>
+  <circle cx="796" cy="181" r="3" fill="#0047FF"/>
+  <!-- head -->
+  <rect x="890" y="176" width="20" height="24" rx="6" fill="#E8B796"/>
+  <circle cx="900" cy="160" r="28" fill="#E8B796"/>
+  <path d="M872 156 C 872 128, 930 124, 929 152 C 918 140, 888 140, 872 156 Z" fill="#111827"/>
+
+  <!-- Clicker callout -->
+  <line x1="796" y1="166" x2="800" y2="138" stroke="#0047FF" stroke-width="2"/>
+  <rect x="690" y="95" width="270" height="40" rx="20" fill="#FFFFFF" stroke="#0047FF" stroke-width="2"/>
+</svg>

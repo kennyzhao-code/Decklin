@@ -11,7 +11,7 @@ const INSTRUCTIONS = `These rules apply only to turns that include a "[Stage Man
 // ---- Transcript hook: fixed commands are handled here, with no model in the loop. ----
 const NUM: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 // Wake words (VoiceOS strips its own in hands-free mode, but push-to-talk and Chrome keep them).
-const LEAD = /^(hey |ok |okay )?(decklin|decklyn|declan|deck lin|voice ?os|voices|stage manager)\b,? ?|^(okay|ok|alright|all right|so|and|now|let's|lets|let us|please|can we|can you|could you|go ahead and) /;
+const LEAD = /^(hey |ok |okay )?(decklin|decklyn|declan|decklan|deckland|deck land|deckling|deck lynn|deck lin|voice ?os|voices|stage manager)\b,? ?|^(okay|ok|alright|all right|so|and|now|let's|lets|let us|please|can we|can you|could you|go ahead and) /;
 
 // Mishearings seen in real sessions (fill from the log, not guesses).
 const MISHEARS: Array<[RegExp, string]> = [
@@ -243,7 +243,9 @@ function transcriptHook(p: { transcript?: string }) {
 // touch the keyboard. Moving on"). Guard: the command must START right after the wake word; later
 // sentences never count. Spellings Chrome may produce for an unfamiliar name are included; the
 // possessive ("Decklin's demo") is not a wake word. Check wake_missing in the log for real mishears.
-const WAKE = /\b(?:decklin|decklyn|declan|deck lin)\b(?!['’]s\b)/i;
+// Spellings Chrome produces for the name, kept in step with src/lib/voice/addressed.ts (Parth saw
+// "Deckling", "Deckland", "Deck land" live).
+const WAKE = /\b(?:decklin|decklyn|declan|decklan|deckland|deck land|deckling|deck lynn|deck lin)\b(?!['’]s\b)/i;
 // Applied to the cleaned clause (lead-ins like "let's", "can you" already removed): the first word
 // must be the command word, so "Decklin lets you open any spreadsheet" doesn't flash.
 const STARTS_LIKE_COMMAND = /^(bold|italici[sz]e|italic|underline|highlight|next|previous|back|open|show|pull|bring|close|play|pause|stop|resume|start|jump|skip|go|move|undo|switch|return|look|slide)\b/;
