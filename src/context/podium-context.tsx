@@ -509,6 +509,9 @@ export function PodiumProvider({ children }: { children: React.ReactNode }) {
       );
 
       const found =
+        // Exact id first: voice passes ids, and the loose match below can pick an earlier asset
+        // whose alias happens to be a substring of the id.
+        activeDeck.assets.find((a) => a.id === keyOrAliasOrId) ??
         activeDeck.assets.find(
           (a) =>
             a.id.toLowerCase() === q ||

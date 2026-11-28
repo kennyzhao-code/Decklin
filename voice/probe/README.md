@@ -16,8 +16,8 @@ talking to it. It has no dependencies, needs only `bun`, and writes only to a lo
 1. Finish VoiceOS onboarding and sign in.
 2. Demo-machine safety first (plan §7): turn off `codingAgentDangerouslyBypassPermissions`
    and native actions you don't need, and disable other integrations while testing.
-3. VoiceOS → Settings → Agent Mode → Integrations → **Install from folder** → pick this folder.
-   The consent sheet should list "transcript access". After editing files, hit **Reload**.
+3. Install it the same way as `voice/stage-manager` (see its README: the docs' "Install from
+   folder" screen isn't in the current app). After editing files, hit **Reload**.
 
 Watch the log in a terminal while you test:
 

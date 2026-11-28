@@ -1,0 +1,287 @@
+// Stage Manager: VoiceOS integration (MCP over stdio, no dependencies).
+// VoiceOS spawns this; it also starts the deck page at http://127.0.0.1:4317.
+// stdout is the protocol channel: never print anything else to it.
+import { type Cmd, deck, dispatch, log, norm, notifyPage, pageConnected, setOnHeard, startStage, state, summary } from "./stage";
+
+const manifest = await Bun.file(`${import.meta.dir}/voiceos.integration.json`).json();
+
+// Global rules for the VoiceOS agent (MCP server instructions).
+const INSTRUCTIONS = `These rules apply only to turns that include a "[Stage Manager: live presentation in progress]" note; otherwise ignore Stage Manager. In those turns the speaker is presenting to a room, not chatting with you. When a request maps to a presentation action, call the tool at once. Never ask a follow-up question and never ask for confirmation. If you cannot tell what is meant, call get_state once; if it is still unclear, do nothing. After a Stage Manager tool succeeds, reply with nothing at all: the change on screen is the answer. Ignore speech addressed to the audience that is not about what is on screen.`;
+
+// ---- Transcript hook: fixed commands are handled here, with no model in the loop. ----
+const NUM: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+// Wake words (VoiceOS strips its own in hands-free mode, but push-to-talk and Chrome keep them).
+const LEAD = /^(hey |ok |okay )?(decklin|decklyn|declan|deck lin|voice ?os|voices|stage manager)\b,? ?|^(okay|ok|alright|all right|so|and|now|let's|lets|let us|please|can we|can you|could you|go ahead and) /;
+
+// Mishearings seen in real sessions (fill from the log, not guesses).
+const MISHEARS: Array<[RegExp, string]> = [
+  [/\b(pullup|poll up|pole up|pull-up)\b/g, "pull up"],
+  // Chrome often hears "slide" as "line" (live test, 2026-11-28).
+  [/\b(next|previous|last|the) (line|lines|light|side|slice)\b/g, "$1 slide"],
+];
+
+export function clean(t: string) {
+  let s = norm(t);
+  for (const [re, fix] of MISHEARS) s = s.replace(re, fix);
+  for (let prev = ""; prev !== s; ) { prev = s; s = s.replace(LEAD, "").trim(); }
+  return s.replace(/( (please|now|thanks|thank you))+$/, "").trim();
+}
+
+// Whole-utterance patterns only, so "we won't go to the next slide yet" never fires.
+const PATTERNS: Array<[RegExp, (m: RegExpMatchArray) => Cmd]> = [
+  [/^((go |come |head )?back to (the )?(presentation|slides?|slide deck|deck|slideshow)|close (it|that|this|the (sheet|demo|video|metrics|spreadsheet))|that's (it|all)( here| for (this|that|the \w+))?)$/, () => ({ type: "CLOSE" })],
+  [/^((go to |move on to |moving on to |on to )?(the )?next( slide| one)?|move on|moving on|keep going|continue)$/, () => ({ type: "NEXT" })],
+  // A bare "go back" while the sheet or demo is up means back to the slides.
+  [/^go back$/, () => (state.asset ? { type: "CLOSE" } : { type: "PREV" })],
+  [/^((go to )?(the )?previous( slide)?|go back (a slide|one( slide)?)|back one( slide)?)$/, () => ({ type: "PREV" })],
+  [/^(go |jump |skip )?(to )?slide (number )?(\d+|one|two|three|four|five|six|seven|eight|nine|ten)$/, (m) => ({ type: "GOTO", slide: NUM[m[4]] ?? Number(m[4]) })],
+  // Live test: "go back to the first slide" was read as "go back" (previous slide).
+  [/^((go|jump|skip|head) )?(back )?(to )?(the )?((first|opening) slide|beginning|start)$/, () => ({ type: "GOTO", slide: 1 })],
+  [/^((go|jump|skip|head) )?(to )?(the )?(last|final) slide$/, () => ({ type: "GOTO", slide: deck.slides.length })],
+  [/^((play|start|roll|run)( the)? (demo video|demo|video)|play( it)?|resume)$/, () => ({ type: "MEDIA", action: "play" })],
+  [/^(pause|stop)( it| that| the (demo|video))?$/, () => ({ type: "MEDIA", action: "pause" })],
+  [/^undo( that)?$/, () => ({ type: "UNDO" })],
+];
+// Named targets, resolved locally against deck.json so the common demo lines skip the agent:
+// "pull up the metrics", "I'll now go over our numbers", "jump to pricing". Exact names/aliases only.
+const strip = (s: string) => s.replace(/^(the|our|my|a) /, "").replace(/ (slide|section|page|sheet|spreadsheet|one)$/, "").trim();
+const assetNamed = (s: string) => deck.assets.find((a) => [a.name, ...a.aliases].some((n) => strip(norm(n)) === strip(s)));
+const slideNamed = (s: string) => deck.slides.findIndex((x) => [x.title, ...x.keywords].some((n) => strip(norm(n)) === strip(s)));
+const OPEN_RE = /^(?:pull up|open(?: up)?|show(?: me| you)?|bring up|(?:take a )?look at|go over|switch to|over to|i'll (?:now )?go over|i'm going to (?:go over|show you)|let me show you)\s+(.+)$/;
+const GOTO_RE = /^(?:go|jump|skip|move|head|switch|flip)(?: back| ahead| forward| over)?(?: to)? (.+)$/;
+
+export const matchFixed = (s: string): Cmd | null => {
+  for (const [re, make] of PATTERNS) { const m = s.match(re); if (m) return make(m); }
+  const target = s.match(OPEN_RE)?.[1] ?? s.match(GOTO_RE)?.[1];
+  if (!target) return null;
+  const asset = assetNamed(target);
+  if (asset) return { type: "OPEN", asset: asset.name };
+  const i = slideNamed(target);
+  return i >= 0 ? { type: "GOTO", slide: i + 1 } : null;
+};
+
+// Speech with none of these words isn't a command ("love the metrics"): drop it silently while presenting.
+const COMMAND_WORD = /\b(next|previous|back|open|show|pull|bring|close|play|pause|stop|resume|start|jump|skip|go|move|undo|switch|return|look|slide)\b/;
+
+function context() {
+  const sm = summary();
+  return [
+    "[Stage Manager: live presentation in progress]",
+    `On screen: slide ${sm.slide} of ${sm.total}, "${sm.title}". Asset open: ${sm.asset ?? "none"}. Demo: ${sm.media}.`,
+    `The speaker is presenting to a room. If they are asking to change what is on screen, call exactly one Stage Manager tool now, using the slide and asset names listed here. "Back to the presentation" means close_asset. If it is not a request about the screen, do nothing and say nothing.`,
+    // At most 3 aliases each: deck text can come from an imported deck, so keep what reaches the agent small.
+    `Assets: ${deck.assets.map((a) => `${a.name} (also: ${a.aliases.slice(0, 3).join(", ")})`).join(" · ")}`.slice(0, 600),
+    // Last: VoiceOS keeps only the first 2,000 characters of a hook's context; get_state has every title.
+    `Slides: ${deck.slides.map((s, i) => `${i + 1} ${s.title}`).join(" · ")}`,
+  ].join("\n").slice(0, 2000);
+}
+
+// Try the whole utterance, then each clause from the last one back: in "Hey everyone, I'll now go
+// over our metrics" the command is the last clause. Each clause must still match a pattern whole.
+function resolve(heard: string): Cmd | null {
+  const clauses = heard.split(/[,.;!?]+/).map(clean).filter(Boolean).reverse();
+  for (const c of [clean(heard), ...clauses]) { const cmd = matchFixed(c); if (cmd) return cmd; }
+  return null;
+}
+
+const allowedDuringDemo = (cmd: Cmd | null) =>
+  !!cmd && (cmd.type === "CLOSE" || cmd.type === "UNDO" || (cmd.type === "MEDIA" && cmd.action === "pause"));
+
+function transcriptHook(p: { transcript?: string }) {
+  const heard = String(p.transcript ?? "");
+  if (!pageConnected()) return {}; // not presenting: stay out of the way
+  const said = clean(heard);
+  const cmd = resolve(heard);
+  // While the demo plays, its own audio can reach the mic: only pause, close and undo get through.
+  if (state.media === "playing" && !allowedDuringDemo(cmd)) {
+    log("hook_blocked_media", { heard });
+    return { decision: "block", reason: "demo playing" };
+  }
+  // Handled with no responseText and no view = VoiceOS says nothing and shows nothing (suppressResponse).
+  // The screen change is the answer; a failure flashes on the deck instead of being spoken.
+  if (cmd) {
+    if (isDuplicate(cmd, heard, "hook")) return { decision: "handled" }; // the ambient lane already did it
+    try {
+      dispatch(cmd, "hook", heard);
+      remember(cmd, heard, "hook");
+    } catch (e) {
+      notifyPage({ type: "error", error: (e as Error).message, heard });
+    }
+    return { decision: "handled" };
+  }
+  if (!COMMAND_WORD.test(said)) {
+    log("hook_ignored", { heard });
+    return { decision: "block", reason: "not a command" };
+  }
+  return { additionalContext: context() };
+}
+
+// ---- Wake-word lane: the page's always-on speech recognition hears the whole talk ----
+// VoiceOS 0.1.43 never starts its own wake-word listener, so we do it: only speech containing the
+// wake word counts ("…our growth. Decklin, next slide"). Everything else is the presenter talking
+// to the room: ignored and not logged. Never calls the agent.
+// "Decklin" is also the product name, so it comes up in the pitch itself ("With Decklin you never
+// touch the keyboard. Moving on"). Guard: the command must START right after the wake word; later
+// sentences never count. Spellings Chrome may produce for an unfamiliar name are included; the
+// possessive ("Decklin's demo") is not a wake word. Check wake_missing in the log for real mishears.
+const WAKE = /\b(?:decklin|decklyn|declan|deck lin)\b(?!['’]s\b)/i;
+// Applied to the cleaned clause (lead-ins like "let's", "can you" already removed): the first word
+// must be the command word, so "Decklin lets you open any spreadsheet" doesn't flash.
+const STARTS_LIKE_COMMAND = /^(next|previous|back|open|show|pull|bring|close|play|pause|stop|resume|start|jump|skip|go|move|undo|switch|return|look|slide)\b/;
+const FILLER = /^(okay|ok|so|um|uh|alright|all right|please|hey|yeah|right)$/;
+let armedUntil = 0; // a bare "Decklin" was just heard: the next phrase is the command
+let lastAction = { said: "", cmd: "", t: 0, source: "" };
+// Chrome and VoiceOS can both hear one command: act once within 2.5 s. Same words OR same command:
+// words catch "go back" (CLOSE first, then PREV once the asset is gone), the command catches
+// "…our growth, next slide" vs "next slide".
+const isDuplicate = (cmd: Cmd, heard: string, source: string) =>
+  lastAction.source !== source && Date.now() - lastAction.t < 2500 &&
+  (lastAction.said === clean(heard) || lastAction.cmd === JSON.stringify(cmd));
+const remember = (cmd: Cmd, heard: string, source: string) => {
+  lastAction = { said: clean(heard), cmd: JSON.stringify(cmd), t: Date.now(), source };
+};
+
+// Chrome sometimes runs on past the command ("go back to slides though they ran out"). After a
+// wake word the speech is addressed to us, so accept the longest leading run of 2+ words that is a
+// whole command. Push-to-talk keeps exact matching.
+function resolvePrefix(command: string): Cmd | null {
+  const words = clean(command).split(" ");
+  for (let n = words.length - 1; n >= 2; n--) {
+    const cmd = matchFixed(words.slice(0, n).join(" "));
+    if (cmd) return cmd;
+  }
+  return null;
+}
+
+function ambient(heard: string) {
+  if (!pageConnected()) return;
+  const parts = heard.split(WAKE).map((s) => s.replace(/^[\s,.:!?-]+/, "").trim());
+  const armed = Date.now() < armedUntil;
+  armedUntil = 0;
+  if (parts.length < 2 && !armed) {
+    // Not addressed to us. Log only phrases that would have been a command with the wake word, so
+    // a misheard "Decklin" ("Deckland, go back") shows up for tuning; ordinary talk is never logged.
+    if (resolve(heard)) log("wake_missing", { heard });
+    return;
+  }
+  // The words after the last "Decklin" that has any ("Decklin, next slide. Thanks Decklin" works).
+  // A bare "Decklin" (Chrome finalised it alone after a pause) arms the next phrase for 4 s.
+  const command = parts.length < 2 ? parts[0] : parts.slice(1).filter(Boolean).pop() ?? "";
+  if (!command) { armedUntil = Date.now() + 4000; return; }
+  // Only the opening words count: the whole phrase, its first non-filler clause, or the longest
+  // leading run that is a command. Never a later sentence (see the product-name guard above).
+  const first = command.split(/[,.;!?]+/).map(clean).filter((c) => c && !FILLER.test(c))[0] ?? "";
+  const cmd = matchFixed(clean(command)) ?? (first ? matchFixed(first) ?? resolvePrefix(first) : null) ?? resolvePrefix(command);
+  if (!cmd) {
+    log("wake_ignored", { heard: command });
+    // Looked like a command for us: say so quietly on the deck. Otherwise it was the product name
+    // in a sentence ("this is Decklin, the voice-first way to present"): stay silent.
+    if (STARTS_LIKE_COMMAND.test(first)) notifyPage({ type: "error", error: `didn't catch “${command.slice(0, 40)}”`, heard: command });
+    return;
+  }
+  const why = state.media === "playing" && !allowedDuringDemo(cmd) ? "demo playing"
+    : isDuplicate(cmd, command, "ambient") ? "duplicate" : null;
+  if (why) return log("wake_blocked", { heard: command, why });
+  remember(cmd, command, "ambient");
+  try {
+    dispatch(cmd, "wake", command);
+  } catch (e) {
+    notifyPage({ type: "error", error: (e as Error).message, heard: command });
+  }
+}
+setOnHeard(ambient);
+
+// ---- Tools ----
+function callTool(name: string, a: Record<string, any>): unknown {
+  switch (name) {
+    case "next_slide": return dispatch({ type: "NEXT", count: a.count }, "agent");
+    case "previous_slide": return dispatch({ type: "PREV" }, "agent");
+    case "go_to_slide": {
+      const target = a.number ?? a.topic;
+      if (target === undefined || target === "") throw new Error("Say which slide: a number or a topic.");
+      return dispatch({ type: "GOTO", slide: target }, "agent");
+    }
+    case "open_asset": return dispatch({ type: "OPEN", asset: String(a.asset ?? "") }, "agent");
+    case "close_asset": return dispatch({ type: "CLOSE" }, "agent");
+    case "play_demo": {
+      const action = a.action ?? "play";
+      if (!["play", "pause", "restart"].includes(action)) throw new Error("action must be play, pause or restart.");
+      return dispatch({ type: "MEDIA", action }, "agent");
+    }
+    case "undo_last": return dispatch({ type: "UNDO" }, "agent");
+    case "get_state": return { ...summary(), pageOpen: pageConnected(), slides: deck.slides.map((s) => s.title), assets: deck.assets.map((s) => s.name) };
+  }
+  throw new Error(`Unknown tool ${name}`);
+}
+
+const HOOK_TOOLS = ["transcript", "turn_complete"].map((h) => ({
+  name: `voiceos_hook_${h}`,
+  description: "VoiceOS hook endpoint (called by VoiceOS, hidden from the agent).",
+  inputSchema: { type: "object", properties: { payload_json: { type: "string" } }, required: ["payload_json"] },
+}));
+const TOOLS = [...manifest.tools, ...HOOK_TOOLS];
+const text = (payload: unknown) => ({ content: [{ type: "text", text: JSON.stringify(payload) }] });
+
+function onToolCall(name: string, args: Record<string, any>) {
+  if (name.startsWith("voiceos_hook_")) {
+    let p: any = {};
+    try { p = JSON.parse(String(args.payload_json ?? "{}")); } catch {}
+    const t0 = performance.now();
+    const out = name === "voiceos_hook_transcript" ? transcriptHook(p) : {};
+    // Only log turns while presenting: VoiceOS sends every agent turn, for any app.
+    if (pageConnected()) log(name, { payload: p, out, ms: +(performance.now() - t0).toFixed(1) });
+    return text(out);
+  }
+  log("tool_call", { name, args });
+  return text({ ok: true, ...(callTool(name, args) as object) });
+}
+
+function reply(id: unknown, body: object) {
+  process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, ...body }) + "\n");
+}
+
+function handle(msg: { id?: unknown; method?: string; params?: any }) {
+  const { id, method, params } = msg;
+  if (id === undefined) return; // notifications
+  switch (method) {
+    case "initialize":
+      log("initialize", { client: params?.clientInfo });
+      return reply(id, { result: {
+        protocolVersion: params?.protocolVersion ?? "2025-06-18",
+        capabilities: { tools: {} },
+        serverInfo: { name: "stage-manager", version: manifest.version },
+        instructions: INSTRUCTIONS,
+      } });
+    case "ping": return reply(id, { result: {} });
+    case "tools/list": return reply(id, { result: { tools: TOOLS } });
+    case "tools/call":
+      try {
+        return reply(id, { result: onToolCall(params?.name, params?.arguments ?? {}) });
+      } catch (e) {
+        log("tool_error", { name: params?.name, error: String(e) });
+        return reply(id, { result: { content: [{ type: "text", text: (e as Error).message }], isError: true } });
+      }
+  }
+  reply(id, { error: { code: -32601, message: `Method not found: ${method}` } });
+}
+
+if (import.meta.main) {
+  startStage();
+  log("start", { pid: process.pid });
+  let buf = "";
+  const decoder = new TextDecoder();
+  for await (const chunk of Bun.stdin.stream()) {
+    buf += decoder.decode(chunk, { stream: true });
+    let nl;
+    while ((nl = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, nl).trim();
+      buf = buf.slice(nl + 1);
+      if (!line) continue;
+      try { handle(JSON.parse(line)); } catch (e) { log("bad_message", { line: line.slice(0, 300), error: String(e) }); }
+    }
+  }
+  // VoiceOS closed the connection (Reload, disable, quit). Exit so the deck server
+  // releases port 4317 for the next launch instead of lingering.
+  log("stdin_closed");
+  process.exit(0);
+}

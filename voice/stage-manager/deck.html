@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stage Manager Deck</title>
+<style>
+  :root { --bg: #0e0f12; --ink: #f4f1ea; --dim: #8b8a86; --accent: #ffb547; --ok: #5fd08a; --bad: #ff6b5e; --panel: #181a1f; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; background: var(--bg); color: var(--ink); font: 400 18px/1.4 "Inter", system-ui, -apple-system, sans-serif; overflow: hidden; }
+  .stage { position: fixed; inset: 0; display: grid; place-items: center; padding: 6vh 8vw; }
+  .slide { width: min(1100px, 100%); }
+  .slide .n { color: var(--accent); font: 600 14px/1 ui-monospace, monospace; letter-spacing: .12em; text-transform: uppercase; margin-bottom: 3vh; }
+  .slide h1 { font-size: clamp(40px, 7vw, 96px); line-height: 1.02; letter-spacing: -.03em; font-weight: 700; }
+  .slide .sub { font-size: clamp(20px, 2.4vw, 32px); color: var(--dim); margin-top: 3vh; max-width: 30ch; }
+  .slide ul { margin-top: 5vh; padding: 0; list-style: none; display: grid; gap: 2.2vh; }
+  .slide li { font-size: clamp(20px, 2.4vw, 34px); padding-left: 1.3em; position: relative; }
+  .slide li::before { content: ""; position: absolute; left: 0; top: .55em; width: .45em; height: .45em; background: var(--accent); border-radius: 2px; }
+  .dots { position: fixed; bottom: 4vh; left: 8vw; display: flex; gap: 8px; }
+  .dots i { width: 28px; height: 4px; border-radius: 2px; background: #2c2e34; transition: background .2s; }
+  .dots i.on { background: var(--accent); }
+  .overlay { position: fixed; inset: 4vh 4vw; background: var(--panel); border: 1px solid #2c2e34; border-radius: 18px; padding: 4vh 4vw; display: none; flex-direction: column; gap: 3vh; box-shadow: 0 30px 80px rgba(0,0,0,.5); }
+  .overlay.open { display: flex; animation: pop .18s ease-out; }
+  @keyframes pop { from { opacity: 0; transform: scale(.98); } }
+  .overlay h2 { font-size: 36px; letter-spacing: -.02em; }
+  .overlay .tag { color: var(--dim); font: 500 13px ui-monospace, monospace; text-transform: uppercase; letter-spacing: .1em; }
+  table { border-collapse: collapse; font-size: 22px; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 12px 16px; border-bottom: 1px solid #2c2e34; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--dim); font-weight: 500; font-size: 16px; }
+  .video { flex: 1; border-radius: 12px; background: linear-gradient(135deg, #1f2b3a, #2b1f3a); display: grid; place-items: center; position: relative; overflow: hidden; }
+  .video .cap { font-size: clamp(24px, 3vw, 44px); font-weight: 600; text-align: center; padding: 0 6vw; }
+  .video .state { position: absolute; top: 16px; left: 18px; font: 600 13px ui-monospace, monospace; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
+  .bar { height: 6px; background: #2c2e34; border-radius: 3px; overflow: hidden; }
+  .bar b { display: block; height: 100%; width: 0; background: var(--accent); }
+  /* Default feedback is a small dot that blinks when a command lands (red if it couldn't).
+     Press H for the full "heard → did" pill while rehearsing. */
+  .dot { position: fixed; bottom: 20px; right: 20px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); opacity: 0; transition: opacity .3s; }
+  .dot.show { opacity: .8; }
+  .dot.err { background: var(--bad); }
+  .pill { position: fixed; bottom: 3vh; right: 3vw; max-width: 46vw; padding: 10px 16px; border-radius: 999px; background: #22252b; font-size: 15px; opacity: 0; transition: opacity .25s; }
+  .pill.show { opacity: 1; }
+  body:not(.debug) .pill, body:not(.debug) .help { display: none; }
+  .pill.err { background: #3a1c1a; color: #ffd2cc; }
+  .pill q { color: var(--dim); }
+  .conn { position: fixed; top: 0; left: 0; right: 0; padding: 8px; text-align: center; font-size: 14px; background: #b3261e; color: #fff; display: none; }
+  .conn.show { display: block; }
+  .help { position: fixed; top: 2vh; right: 3vw; color: var(--dim); font: 12px ui-monospace, monospace; }
+  .pill .src { color: var(--dim); }
+</style>
+</head>
+<body>
+<div class="conn" id="conn">Disconnected from Stage Manager. Reconnecting…</div>
+<div class="help">→ ← slides · M metrics · D demo · P play/pause · Esc close · Z undo · H hide this</div>
+<main class="stage"><section class="slide" id="slide"></section></main>
+<div class="dots" id="dots"></div>
+
+<section class="overlay" id="metrics">
+  <div><div class="tag">Metrics · sample data</div><h2>Traction</h2></div>
+  <table>
+    <tr><th>Month</th><th>Presenters</th><th>Talks given</th><th>Voice commands</th><th>Retention</th></tr>
+    <tr><td>August</td><td>120</td><td>310</td><td>4,800</td><td>—</td></tr>
+    <tr><td>September</td><td>340</td><td>980</td><td>16,200</td><td>58%</td></tr>
+    <tr><td>October</td><td>810</td><td>2,640</td><td>47,900</td><td>64%</td></tr>
+    <tr><td>November</td><td>1,920</td><td>6,300</td><td>121,000</td><td>71%</td></tr>
+  </table>
+</section>
+
+<section class="overlay" id="demo">
+  <div><div class="tag">Demo · sample</div><h2>Product walkthrough</h2></div>
+  <div class="video"><span class="state" id="vstate">Paused</span><div class="cap" id="cap"></div></div>
+  <div class="bar"><b id="bar"></b></div>
+</section>
+
+<div class="pill" id="pill"></div>
+<div class="dot" id="dot"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let deck = null, state = null, ws = null, boot = null;
+const CAPTIONS = ["The presenter walks the stage.", "“Let’s pull up the metrics.”", "The sheet appears. No clicker.", "“Back to the presentation.”", "The deck follows the voice."];
+const DEMO_MS = 15000;
+let demoPos = 0, lastTick = 0;
+
+function render() {
+  if (!deck || !state) return;
+  const s = deck.slides[state.slide];
+  $("slide").innerHTML = `<div class="n">${String(state.slide + 1).padStart(2, "0")} / ${String(deck.slides.length).padStart(2, "0")}</div>`
+    + `<h1>${esc(s.title)}</h1>`
+    + (s.subtitle ? `<p class="sub">${esc(s.subtitle)}</p>` : "")
+    + (s.bullets ? `<ul>${s.bullets.map((b) => `<li>${esc(b)}</li>`).join("")}</ul>` : "");
+  $("dots").innerHTML = deck.slides.map((_, i) => `<i class="${i === state.slide ? "on" : ""}"></i>`).join("");
+  for (const a of deck.assets) $(a.id).classList.toggle("open", state.asset === a.id);
+  $("vstate").textContent = state.media === "playing" ? "▶ Playing" : "Paused";
+}
+
+function tick(t) {
+  if (state?.media === "playing") {
+    demoPos += lastTick ? t - lastTick : 0;
+    if (demoPos >= DEMO_MS) { demoPos = 0; send({ type: "media_ended" }); }
+  }
+  lastTick = t;
+  $("bar").style.width = `${(demoPos / DEMO_MS) * 100}%`;
+  $("cap").textContent = CAPTIONS[Math.min(CAPTIONS.length - 1, Math.floor((demoPos / DEMO_MS) * CAPTIONS.length))];
+  requestAnimationFrame(tick);
+}
+
+let pillTimer;
+function pill(html, err = false) {
+  const p = $("pill");
+  const d = $("dot");
+  p.innerHTML = html; p.className = "pill show" + (err ? " err" : "");
+  d.className = "dot show" + (err ? " err" : "");
+  clearTimeout(pillTimer); pillTimer = setTimeout(() => { p.classList.remove("show"); d.classList.remove("show"); }, err ? 2600 : 1200);
+}
+
+function describe(cmd) {
+  if (!cmd) return "";
+  const s = deck.slides[state.slide].title;
+  return { NEXT: `slide ${state.slide + 1} · ${s}`, PREV: `slide ${state.slide + 1} · ${s}`, GOTO: `slide ${state.slide + 1} · ${s}`,
+    OPEN: deck.assets.find((a) => a.id === state.asset)?.name, CLOSE: "back to slides", MEDIA: cmd.action, UNDO: "undone" }[cmd.type];
+}
+
+function connect() {
+  ws = new WebSocket(`ws://${location.host}/ws`);
+  ws.onopen = () => $("conn").classList.remove("show");
+  ws.onclose = () => { $("conn").classList.add("show"); setTimeout(connect, 1000); };
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.type === "error") return pill(esc(m.error), true);
+    if (m.type !== "state") return;
+    const prevMedia = state?.media;
+    state = m.state;
+    if (m.cmd?.type === "MEDIA" && m.cmd.action === "restart") demoPos = 0;
+    if (state.media === "idle" && prevMedia !== "idle") demoPos = 0;
+    render();
+    if (m.cmd && m.source !== "keyboard") pill(`${m.heard ? `<q>“${esc(m.heard)}”</q> → ` : ""}${esc(describe(m.cmd))} <span class="src">· ${esc(m.source)}</span>`);
+  };
+}
+
+const send = (m) => ws?.readyState === 1 && ws.send(JSON.stringify(m));
+const cmd = (c) => send({ type: "cmd", cmd: c });
+
+addEventListener("keydown", (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  const map = {
+    ArrowRight: { type: "NEXT" }, PageDown: { type: "NEXT" }, ArrowLeft: { type: "PREV" }, PageUp: { type: "PREV" },
+    m: { type: "OPEN", asset: "Metrics" }, d: { type: "OPEN", asset: "Demo" }, Escape: { type: "CLOSE" }, z: { type: "UNDO" },
+    p: { type: "MEDIA", action: state?.media === "playing" ? "pause" : "play" },
+  };
+  if (k === "h") { document.body.classList.toggle("debug"); e.preventDefault(); return; }
+  if (/^[1-9]$/.test(k)) cmd({ type: "GOTO", slide: Number(k) });
+  else if (map[k]) cmd(map[k]);
+  else return;
+  e.preventDefault();
+});
+
+function esc(s) { return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]); }
+
+fetch("/deck.json").then((r) => r.json()).then((d) => { deck = d; render(); connect(); requestAnimationFrame(tick); });
+</script>
+</body>
+</html>
