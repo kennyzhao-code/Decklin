@@ -41,7 +41,7 @@ export function parseCSVToRows(csvText: string): {
 }
 
 export function parseFilesIntoDeck(
-  files: FileList,
+  files: FileList | File[],
   onComplete: (deck: PitchDeck) => void
 ) {
   const first = files[0];

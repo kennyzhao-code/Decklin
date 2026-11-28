@@ -3,6 +3,7 @@
 import React from "react";
 import { PitchAsset, PitchSlide } from "@/lib/pitch-data";
 import { ArrowUpRight, Globe, MonitorPlay, Table2 } from "lucide-react";
+import { CanvasSlideView } from "@/components/stage/canvas-slide";
 
 interface SlideRendererProps {
   slide: PitchSlide;
@@ -25,6 +26,29 @@ export function SlideRenderer({
   const border = darkStage ? "border-[#262932]" : "border-rule";
   const mutedText = darkStage ? "text-[#9CA3AF]" : "text-ink-muted";
   const subtleBg = darkStage ? "bg-[#181B22]" : "bg-paper-subtle";
+
+  // Free-form slides render exactly as designed in the editor.
+  if (slide.layout === "canvas") {
+    return (
+      <div className="relative h-full w-full">
+        <CanvasSlideView
+          slide={slide}
+          fit={compact ? "width" : "contain"}
+          className={`rounded-lg border ${border}`}
+        />
+        {linkedAsset && onTriggerLinkedAsset && (
+          <button
+            type="button"
+            onClick={onTriggerLinkedAsset}
+            className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-md bg-cobalt px-3 py-1 font-sans text-xs font-medium text-white opacity-80 transition-opacity hover:opacity-100"
+          >
+            <span>Open {linkedAsset.key}</span>
+            <ArrowUpRight className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
+    );
+  }
 
   return (
     <article

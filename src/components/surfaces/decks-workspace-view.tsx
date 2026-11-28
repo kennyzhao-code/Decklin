@@ -5,24 +5,16 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
   Copy,
+  Maximize2,
   Mic,
   Pencil,
-  Plus,
   Search,
   Trash2,
   Upload,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { NewDeckDialog } from "@/components/deck-creation/new-deck-dialog";
 import {
   Table,
   TableBody,
@@ -48,7 +40,6 @@ export function DecksWorkspaceView() {
     decks,
     activeDeck,
     setActiveDeckId,
-    createDeck,
     importDeck,
     deleteDeck,
     duplicateDeck,
@@ -58,9 +49,6 @@ export function DecksWorkspaceView() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [isDragActive, setIsDragActive] = useState(false);
-  const [newDeckOpen, setNewDeckOpen] = useState(false);
-  const [newTitle, setNewTitle] = useState("");
-  const [newOccasion, setNewOccasion] = useState("");
 
   const filteredDecks = decks.filter(
     (d) =>
@@ -68,21 +56,14 @@ export function DecksWorkspaceView() {
       d.occasion.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  const handleCreateBlank = (e: React.FormEvent) => {
-    e.preventDefault();
-    const created = createDeck(
-      newTitle.trim() || "Untitled Presentation",
-      newOccasion.trim() || "Live Presentation"
-    );
-    setNewDeckOpen(false);
-    setNewTitle("");
-    setNewOccasion("");
-    router.push(`/studio/${created.id}`);
-  };
-
   const openStudio = (deckId: string) => {
     setActiveDeckId(deckId);
     router.push(`/studio/${deckId}`);
+  };
+
+  const launchPractice = (deckId: string) => {
+    setActiveDeckId(deckId);
+    router.push(`/practice/${deckId}`);
   };
 
   const launchPresent = (deckId: string) => {
@@ -115,51 +96,7 @@ export function DecksWorkspaceView() {
             />
           </div>
 
-          <Dialog open={newDeckOpen} onOpenChange={setNewDeckOpen}>
-            <DialogTrigger asChild>
-              <Button variant="default">
-                <Plus className="h-4 w-4" />
-                New presentation
-              </Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>New presentation</DialogTitle>
-                <DialogDescription>
-                  Start a blank deck and add slides, speaker notes, and linked
-                  assets in the editor.
-                </DialogDescription>
-              </DialogHeader>
-              <form onSubmit={handleCreateBlank} className="space-y-4">
-                <div className="space-y-1.5 text-left">
-                  <label className="font-sans text-sm font-medium text-ink">
-                    Title
-                  </label>
-                  <Input
-                    autoFocus
-                    value={newTitle}
-                    onChange={(e) => setNewTitle(e.target.value)}
-                    placeholder="e.g. Q4 Product Review"
-                  />
-                </div>
-                <div className="space-y-1.5 text-left">
-                  <label className="font-sans text-sm font-medium text-ink">
-                    Context (optional)
-                  </label>
-                  <Input
-                    value={newOccasion}
-                    onChange={(e) => setNewOccasion(e.target.value)}
-                    placeholder="e.g. Investor pitch · 15 min"
-                  />
-                </div>
-                <DialogFooter>
-                  <Button type="submit" variant="default">
-                    Create deck
-                  </Button>
-                </DialogFooter>
-              </form>
-            </DialogContent>
-          </Dialog>
+          <NewDeckDialog />
         </div>
       </div>
 
@@ -220,11 +157,19 @@ export function DecksWorkspaceView() {
                           Edit
                         </Button>
                         <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => launchPractice(deck.id)}
+                        >
+                          <Mic className="h-3.5 w-3.5" />
+                          Practice
+                        </Button>
+                        <Button
                           variant="default"
                           size="sm"
                           onClick={() => launchPresent(deck.id)}
                         >
-                          <Mic className="h-3.5 w-3.5" />
+                          <Maximize2 className="h-3.5 w-3.5" />
                           Present
                         </Button>
                         <Button

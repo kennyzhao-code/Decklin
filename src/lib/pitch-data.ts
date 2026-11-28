@@ -1,9 +1,12 @@
+import type { StoredBrief } from "@/lib/deck-builder/types";
+
 export type SlideLayoutType =
   | "cover"
   | "thesis"
   | "metrics-callout"
   | "html-artifact"
-  | "image";
+  | "image"
+  | "canvas";
 
 export interface SlideStat {
   label: string;
@@ -26,7 +29,54 @@ export interface PitchSlide {
   layout: SlideLayoutType;
   imageUrl?: string;
   htmlSnippet?: string;
+  /** Free-form elements, used when layout is "canvas" (the Google Slides-style editor). */
+  elements?: SlideElement[];
+  /** Canvas background color. */
+  background?: string;
 }
+
+/**
+ * Canvas element geometry is in percent of the slide (0-100), so a slide looks the same at
+ * any size. Font sizes are in px on a 1280px-wide slide and scale with the slide.
+ * Array order is stacking order: later elements are drawn on top.
+ */
+interface SlideElementBase {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export type CanvasFont = "sans" | "display" | "serif" | "mono";
+
+export interface TextElement extends SlideElementBase {
+  type: "text";
+  /** Sanitized rich text: b/i/u/strong/em/br/div/p/span/ul/ol/li only. */
+  html: string;
+  fontSize: number;
+  fontFamily: CanvasFont;
+  color: string;
+  align: "left" | "center" | "right";
+  verticalAlign: "top" | "middle" | "bottom";
+  fill?: string;
+}
+
+export interface ImageElement extends SlideElementBase {
+  type: "image";
+  src: string;
+  alt: string;
+  fit: "contain" | "cover";
+}
+
+export interface ShapeElement extends SlideElementBase {
+  type: "shape";
+  shape: "rect" | "ellipse";
+  fill: string;
+  stroke?: string;
+}
+
+export type SlideElement = TextElement | ImageElement | ShapeElement;
 
 export type AssetKind = "spreadsheet" | "demo" | "web-tab" | "video";
 export type AssetOpenBehavior = "overlay" | "popup";
@@ -58,9 +108,11 @@ export interface PitchDeck {
   title: string;
   occasion: string;
   updatedAt: string;
-  sourceFormat: "STUDIO" | "JSON" | "MARKDOWN" | "HTML" | "IMAGES" | "PDF";
+  sourceFormat: "STUDIO" | "JSON" | "MARKDOWN" | "HTML" | "IMAGES" | "PDF" | "BRIEF";
   slides: PitchSlide[];
   assets: PitchAsset[];
+  /** Set when the deck was built from a brief, so it can be regenerated later. */
+  brief?: StoredBrief;
 }
 
 export interface CueTranscriptEntry {

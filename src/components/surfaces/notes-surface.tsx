@@ -1,0 +1,247 @@
+"use client";
+
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { ArrowLeft, Check, Copy, Loader2, RefreshCw } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { loadSession, saveSession, type SessionNotes, type SessionRecord } from "@/lib/session/types";
+
+interface NotesSurfaceProps {
+  sessionId: string;
+}
+
+/** Post-session notes: what was said per slide, what was asked, what was promised. */
+export function NotesSurface({ sessionId }: NotesSurfaceProps) {
+  const router = useRouter();
+  const [session, setSession] = useState<SessionRecord | null>(null);
+  const [notes, setNotes] = useState<SessionNotes | null>(null);
+  const [generating, setGenerating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
+
+  useEffect(() => {
+    const found = loadSession(sessionId);
+    setSession(found);
+    setNotes(found?.notes ?? null);
+  }, [sessionId]);
+
+  const generate = useCallback(async () => {
+    if (!session) return;
+    setGenerating(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/notes", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(session),
+      });
+      const payload = await res.json();
+      if (!res.ok) throw new Error(payload.error ?? "Notes request failed.");
+      const generated = payload as SessionNotes;
+      setNotes(generated);
+      saveSession({ ...session, notes: generated });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setGenerating(false);
+    }
+  }, [session]);
+
+  const markdown = useMemo(() => (notes && session ? toMarkdown(session, notes) : ""), [notes, session]);
+
+  // The presenter corrects the model before sending anything; edits persist.
+  const patchNotes = useCallback(
+    (patch: Partial<SessionNotes>) => {
+      if (!session || !notes) return;
+      const next = { ...notes, ...patch };
+      setNotes(next);
+      saveSession({ ...session, notes: next });
+    },
+    [notes, session],
+  );
+
+  const copy = async (what: string, text: string) => {
+    await navigator.clipboard.writeText(text);
+    setCopied(what);
+    setTimeout(() => setCopied(null), 1500);
+  };
+
+  if (!session) {
+    return (
+      <main className="mx-auto max-w-3xl px-6 py-16">
+        <p className="font-mono text-sm">No session with id {sessionId}. It may have been recorded in another browser.</p>
+        <Button className="mt-4" onClick={() => router.push("/")}>Back to decks</Button>
+      </main>
+    );
+  }
+
+  const durationMin = session.endedAt
+    ? Math.max(1, Math.round((Date.parse(session.endedAt) - Date.parse(session.startedAt)) / 60000))
+    : null;
+
+  return (
+    <main className="mx-auto max-w-3xl px-6 py-10">
+      <button
+        type="button"
+        onClick={() => router.push(`/studio/${session.deckId}`)}
+        className="mb-6 inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider opacity-60 hover:opacity-100"
+      >
+        <ArrowLeft className="h-3.5 w-3.5" /> Back to studio
+      </button>
+
+      <h1 className="font-display text-3xl font-bold tracking-tight">{session.deckTitle}</h1>
+      <p className="mt-1 font-mono text-[11px] uppercase tracking-wider opacity-60">
+        {new Date(session.startedAt).toLocaleString()}
+        {durationMin ? ` · ${durationMin} min` : ""} · {session.utterances.length} lines · {session.source}
+      </p>
+
+      <div className="mt-6 flex flex-wrap gap-2">
+        <Button onClick={generate} disabled={generating}>
+          {generating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
+          {notes ? "Regenerate notes" : "Generate notes"}
+        </Button>
+        {notes && (
+          <>
+            <Button variant="outline" onClick={() => copy("notes", markdown)}>
+              {copied === "notes" ? <Check className="mr-2 h-4 w-4" /> : <Copy className="mr-2 h-4 w-4" />}
+              Copy as Markdown
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => copy("email", `Subject: ${notes.emailDraft.subject}\n\n${notes.emailDraft.body}`)}
+            >
+              {copied === "email" ? <Check className="mr-2 h-4 w-4" /> : <Copy className="mr-2 h-4 w-4" />}
+              Copy follow-up email
+            </Button>
+          </>
+        )}
+      </div>
+
+      {error && <p className="mt-4 border border-red-500/40 bg-red-500/10 p-3 font-mono text-xs text-red-500">{error}</p>}
+
+      {notes ? (
+        <div className="mt-8 space-y-8">
+          <Section title="Summary">
+            <textarea
+              value={notes.summary}
+              onChange={(e) => patchNotes({ summary: e.target.value })}
+              rows={3}
+              className="w-full resize-y border border-current/20 bg-transparent p-2 text-sm leading-relaxed"
+            />
+          </Section>
+
+          <Section title="By slide">
+            {notes.bySlide.map((s) => (
+              <div key={`${s.slideIndex}-${s.slideTitle}`} className="mb-4">
+                <p className="font-mono text-[11px] uppercase tracking-wider opacity-60">
+                  {String(s.slideIndex + 1).padStart(2, "0")} · {s.slideTitle}
+                </p>
+                <ul className="mt-1 list-disc pl-5 text-sm leading-relaxed">
+                  {s.points.map((p) => (
+                    <li key={p}>{p}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </Section>
+
+          <Section title={`Questions (${notes.questions.length})`}>
+            {notes.questions.length === 0 ? (
+              <p className="text-sm opacity-60">Nothing was asked.</p>
+            ) : (
+              notes.questions.map((q) => (
+                <div key={q.question} className="mb-3">
+                  <p className="text-sm font-semibold">{q.question}</p>
+                  <p className="font-mono text-[11px] uppercase tracking-wider opacity-60">
+                    {q.slideTitle} · {q.answered ? "answered" : "OPEN"}
+                  </p>
+                  {q.answer && <p className="mt-0.5 text-sm leading-relaxed">{q.answer}</p>}
+                </div>
+              ))
+            )}
+          </Section>
+
+          <ListSection title="Objections" items={notes.objections} />
+          <ListSection title="Commitments" items={notes.commitments} />
+          <ListSection title="Decisions" items={notes.decisions} />
+
+          <Section title="Follow-up email">
+            <p className="font-mono text-[11px] uppercase tracking-wider opacity-60">{notes.emailDraft.subject}</p>
+            <textarea
+              value={notes.emailDraft.body}
+              onChange={(e) => patchNotes({ emailDraft: { ...notes.emailDraft, body: e.target.value } })}
+              rows={12}
+              className="mt-2 w-full resize-y border border-current/20 bg-transparent p-2 text-sm leading-relaxed"
+            />
+          </Section>
+        </div>
+      ) : (
+        <Section title="Transcript">
+          {session.utterances.map((u) => (
+            <p key={u.id} className="mb-1 text-sm leading-snug">
+              <span className="mr-2 font-mono text-[10px] uppercase opacity-50">
+                {String(u.slideIndex + 1).padStart(2, "0")} {u.role}
+              </span>
+              {u.text}
+            </p>
+          ))}
+        </Section>
+      )}
+    </main>
+  );
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section>
+      <h2 className="mb-2 border-b border-current/20 pb-1 font-display text-lg font-bold tracking-tight">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+function ListSection({ title, items }: { title: string; items: string[] }) {
+  if (items.length === 0) return null;
+  return (
+    <Section title={title}>
+      <ul className="list-disc pl-5 text-sm leading-relaxed">
+        {items.map((i) => (
+          <li key={i}>{i}</li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
+function toMarkdown(session: SessionRecord, notes: SessionNotes): string {
+  const lines = [
+    `# ${session.deckTitle} — session notes`,
+    `${new Date(session.startedAt).toLocaleString()}`,
+    "",
+    notes.summary,
+    "",
+    "## By slide",
+    ...notes.bySlide.flatMap((s) => [
+      `### ${s.slideIndex + 1}. ${s.slideTitle}`,
+      ...s.points.map((p) => `- ${p}`),
+      "",
+    ]),
+    "## Questions",
+    ...notes.questions.map(
+      (q) => `- **${q.question}** (${q.slideTitle}) — ${q.answered ? q.answer ?? "answered" : "OPEN"}`,
+    ),
+    "",
+  ];
+  const block = (title: string, items: string[]) =>
+    items.length ? [`## ${title}`, ...items.map((i) => `- ${i}`), ""] : [];
+  lines.push(
+    ...block("Objections", notes.objections),
+    ...block("Commitments", notes.commitments),
+    ...block("Decisions", notes.decisions),
+    "## Follow-up email",
+    `**${notes.emailDraft.subject}**`,
+    "",
+    notes.emailDraft.body,
+  );
+  return lines.join("\n");
+}

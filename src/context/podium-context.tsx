@@ -92,7 +92,7 @@ interface PodiumContextValue {
   undoLastAction: () => void;
   canUndo: boolean;
   getStateSnapshot: () => StageStatePayload;
-  interpretNaturalUtterance: (utterance: string) => void;
+  interpretNaturalUtterance: (utterance: string, options?: { allowEdits?: boolean }) => void;
   transcriptLog: CueTranscriptEntry[];
   lastCue: CueTranscriptEntry | null;
 }
@@ -288,6 +288,8 @@ export function PodiumProvider({ children }: { children: React.ReactNode }) {
             layout: partial?.layout ?? "thesis",
             imageUrl: partial?.imageUrl,
             htmlSnippet: partial?.htmlSnippet,
+            elements: partial?.elements,
+            background: partial?.background,
           };
           const nextSlides = reindexSlides([...d.slides, newSlide]);
           setCurrentSlideIndex(nextSlides.length - 1);
@@ -633,10 +635,55 @@ export function PodiumProvider({ children }: { children: React.ReactNode }) {
   }, [activeAssetId, activeDeck, currentSlideIndex, micListening]);
 
   const interpretNaturalUtterance = useCallback(
-    (utterance: string) => {
+    (utterance: string, options?: { allowEdits?: boolean }) => {
       const q = utterance.trim();
       if (!q) return;
       const lower = q.toLowerCase();
+      const allowEdits = options?.allowEdits ?? false;
+
+      // Practice Mode live AI/voice editing commands (locked out in Present Mode)
+      if (allowEdits) {
+        const currentSlide = activeDeck.slides[currentSlideIndex];
+        if (currentSlide) {
+          const titleMatch = q.match(/^(?:change|set|update)\s+(?:title|headline)\s+(?:to\s+)?(.+)$/i);
+          if (titleMatch) {
+            updateSlide(activeDeck.id, currentSlide.id, { title: titleMatch[1].trim() });
+            appendCue(q, `edit_slide.title("${titleMatch[1].trim()}")`, false);
+            return;
+          }
+
+          const subtitleMatch = q.match(/^(?:change|set|update)\s+subtitle\s+(?:to\s+)?(.+)$/i);
+          if (subtitleMatch) {
+            updateSlide(activeDeck.id, currentSlide.id, { subtitle: subtitleMatch[1].trim() });
+            appendCue(q, `edit_slide.subtitle("${subtitleMatch[1].trim()}")`, false);
+            return;
+          }
+
+          const addBulletMatch = q.match(/^add\s+(?:bullet|point)\s+(.+)$/i);
+          if (addBulletMatch) {
+            updateSlide(activeDeck.id, currentSlide.id, {
+              bullets: [...currentSlide.bullets, addBulletMatch[1].trim()],
+            });
+            appendCue(q, `edit_slide.add_bullet("${addBulletMatch[1].trim()}")`, false);
+            return;
+          }
+
+          if (lower === "remove last bullet" || lower === "delete last bullet") {
+            updateSlide(activeDeck.id, currentSlide.id, {
+              bullets: currentSlide.bullets.slice(0, -1),
+            });
+            appendCue(q, "edit_slide.remove_last_bullet()", false);
+            return;
+          }
+
+          const noteMatch = q.match(/^(?:add|set|update)\s+(?:speaker\s+)?notes?\s+(?:to\s+)?(.+)$/i);
+          if (noteMatch) {
+            updateSlide(activeDeck.id, currentSlide.id, { speakerNotes: noteMatch[1].trim() });
+            appendCue(q, "edit_slide.speaker_notes()", false);
+            return;
+          }
+        }
+      }
 
       if (lower === "undo" || lower.includes("undo that")) {
         undoLastAction();
@@ -690,7 +737,7 @@ export function PodiumProvider({ children }: { children: React.ReactNode }) {
       }
       nextSlide(q);
     },
-    [activeDeck.assets, activeDeck.slides, closeAsset, goToSlide, nextSlide, openAsset, playDemo, prevSlide, undoLastAction]
+    [activeDeck.assets, activeDeck.id, activeDeck.slides, appendCue, closeAsset, currentSlideIndex, goToSlide, nextSlide, openAsset, playDemo, prevSlide, undoLastAction, updateSlide]
   );
 
   // Expose window.__DECKLIN_MCP__ so VoiceOS / WebSocket client can call stage tools directly
