@@ -12,6 +12,7 @@
 // Shows nothing unless voice is offline or a command failed (one dim line, bottom-right).
 import { useEffect, useRef, useState } from "react";
 import { usePodium } from "@/context/podium-context";
+import { WAKE } from "@/lib/voice/addressed";
 import type { useLiveEdits } from "@/lib/live-edit/use-live-edits";
 
 const STAGE_WS = process.env.NEXT_PUBLIC_STAGE_WS ?? "ws://127.0.0.1:4317/ws";
@@ -51,6 +52,26 @@ export function VoiceBridge({ edits = null, roomSpeech = null }: { edits?: Retur
   const [note, setNote] = useState("");
   const [ambient, setAmbient] = useState(true);
   const noteTimer = useRef<ReturnType<typeof setTimeout>>();
+
+  // "Hey Siri"-style cue: a soft blue glow around the screen from the moment "Decklin" is heard
+  // until the request is handled (slide moved, edit landed, or "didn't catch"). Each step sets a
+  // ceiling so it can never get stuck on.
+  const [glow, setGlow] = useState(false);
+  const glowTimer = useRef<ReturnType<typeof setTimeout>>();
+  const startGlow = (maxMs: number) => {
+    setGlow(true);
+    clearTimeout(glowTimer.current);
+    glowTimer.current = setTimeout(() => setGlow(false), maxMs);
+  };
+  const endGlow = (afterMs = 250) => {
+    clearTimeout(glowTimer.current);
+    glowTimer.current = setTimeout(() => setGlow(false), afterMs);
+  };
+  /** Send a finished phrase to the server; glow if it was addressed to Decklin. */
+  const sendHeard = (text: string) => {
+    if (WAKE.test(text)) startGlow(text.replace(WAKE, "").replace(/[\s,.:!?-]/g, "") ? 2500 : 4000);
+    send({ type: "heard", text });
+  };
 
   const flash = (text: string) => {
     setNote(text);
@@ -110,13 +131,20 @@ export function VoiceBridge({ edits = null, roomSpeech = null }: { edits?: Retur
       ws.onclose = () => { if (socket.current !== ws) return; flash("voice offline"); if (!stopped) retry = setTimeout(connect, 1500); };
       ws.onmessage = (e) => {
         const m: ServerMessage = JSON.parse(String(e.data));
-        if (m.type === "error" && m.error) return flash(m.error);
+        if (m.type === "error" && m.error) { endGlow(); return flash(m.error); }
         const ed = editsRef.current;
-        if (m.type === "edit_request" && m.text) return ed ? ed.run(m.text, "voice") : flash("slide edits are off while presenting");
-        if (m.type === "undo_edit") return void flash(ed?.undoLast() ? "edit undone" : "nothing to undo");
-        if (m.type === "redo_edit") return void flash(ed?.redoLast() ? "edit redone" : "nothing to redo");
+        if (m.type === "edit_request" && m.text) {
+          if (!ed) { endGlow(); return flash("slide edits are off while presenting"); }
+          startGlow(20000); // held until the edit finishes (see the edits effect below)
+          return ed.run(m.text, "voice");
+        }
+        if (m.type === "undo_edit") { endGlow(400); return void flash(ed?.undoLast() ? "edit undone" : "nothing to undo"); }
+        if (m.type === "redo_edit") { endGlow(400); return void flash(ed?.redoLast() ? "edit redone" : "nothing to redo"); }
         // Only act on real commands; the "connect" snapshot would undo our own sync.
-        if (m.type === "state" && m.state && m.cmd) apply(m.state, m.heard ?? `VoiceOS: ${m.cmd.type}`);
+        if (m.type === "state" && m.state && m.cmd) {
+          endGlow(300);
+          apply(m.state, m.heard ?? `VoiceOS: ${m.cmd.type}`);
+        }
       };
     };
     connect();
@@ -134,7 +162,10 @@ export function VoiceBridge({ edits = null, roomSpeech = null }: { edits?: Retur
   useEffect(() => {
     if (!head || head.source !== "voice") return;
     if (head.status === "working") { clearTimeout(noteTimer.current); setNote("editing…"); }
-    else if (head.status === "applied" || head.status === "no-change" || head.status === "failed") flash(head.error ?? head.summary ?? "edited");
+    else if (head.status === "applied" || head.status === "no-change" || head.status === "failed") {
+      endGlow(300);
+      flash(head.error ?? head.summary ?? "edited");
+    }
   }, [head?.id, head?.status]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // New or edited deck -> resend it. Local navigation -> report it (a no-op on the server when it
@@ -153,7 +184,7 @@ export function VoiceBridge({ edits = null, roomSpeech = null }: { edits?: Retur
     for (const u of roomSpeech.utterances) {
       if (forwarded.current.has(u.id)) continue;
       forwarded.current.add(u.id); // even when not sent, so nothing is replayed later
-      if (useRoom && ambient && podium.micListening) send({ type: "heard", text: u.text });
+      if (useRoom && ambient && podium.micListening) sendHeard(u.text);
     }
   }, [roomSpeech?.utterances]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -198,7 +229,7 @@ export function VoiceBridge({ edits = null, roomSpeech = null }: { edits?: Retur
       for (let i = e.resultIndex; i < e.results.length; i++) {
         if (!e.results[i].isFinal) continue;
         const text = e.results[i][0].transcript;
-        send({ type: "heard", text });
+        sendHeard(text);
       }
     };
     rec.onerror = (e) => {
@@ -239,9 +270,30 @@ export function VoiceBridge({ edits = null, roomSpeech = null }: { edits?: Retur
     return () => window.removeEventListener("keydown", onKey);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return note ? (
-    <div className="pointer-events-none fixed bottom-1 right-2 z-50 font-mono text-[10px] opacity-60" aria-live="polite">
-      {note}
-    </div>
-  ) : null;
+  return (
+    <>
+      <div
+        aria-hidden
+        data-decklin-glow={glow ? "on" : "off"}
+        className={`pointer-events-none fixed inset-0 z-[60] transition-opacity ${
+          glow ? "opacity-100 duration-150 motion-safe:animate-[decklin-glow_1.4s_ease-in-out_infinite]" : "opacity-0 duration-300"
+        }`}
+        // Edge gradients, not box-shadow: globals.css turns every shadow off.
+        style={{
+          background: [
+            "linear-gradient(to right, rgba(0, 71, 255, 0.42), rgba(90, 150, 255, 0.12) 2.5%, transparent 7%)",
+            "linear-gradient(to left, rgba(0, 71, 255, 0.42), rgba(90, 150, 255, 0.12) 2.5%, transparent 7%)",
+            "linear-gradient(to bottom, rgba(0, 71, 255, 0.42), rgba(90, 150, 255, 0.12) 4%, transparent 11%)",
+            "linear-gradient(to top, rgba(0, 71, 255, 0.42), rgba(90, 150, 255, 0.12) 4%, transparent 11%)",
+          ].join(", "),
+          border: "2px solid rgba(0, 71, 255, 0.55)",
+        }}
+      />
+      {note && (
+        <div className="pointer-events-none fixed bottom-1 right-2 z-50 font-mono text-[10px] opacity-60" aria-live="polite">
+          {note}
+        </div>
+      )}
+    </>
+  );
 }
