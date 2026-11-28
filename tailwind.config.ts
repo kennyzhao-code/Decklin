@@ -11,13 +11,12 @@ const config: Config = {
   theme: {
     borderRadius: {
       none: "0px",
-      DEFAULT: "0px",
-      sm: "0px",
-      md: "0px",
-      lg: "0px",
-      xl: "0px",
-      "2xl": "0px",
-      full: "0px",
+      sm: "4px",
+      DEFAULT: "6px",
+      md: "6px",
+      lg: "8px",
+      xl: "10px",
+      full: "9999px",
     },
     boxShadow: {
       none: "none",
@@ -40,20 +39,22 @@ const config: Config = {
         foreground: "var(--foreground)",
         cobalt: {
           DEFAULT: "#0047FF",
+          hover: "#0039CC",
+          soft: "#EEF3FF",
           foreground: "#FFFFFF",
         },
         ink: {
-          DEFAULT: "#0A0A0A",
-          muted: "#525252",
-          subtle: "#737373",
+          DEFAULT: "#111827",
+          muted: "#525866",
+          subtle: "#717680",
         },
         paper: {
           DEFAULT: "#FFFFFF",
-          subtle: "#F5F5F5",
+          subtle: "#F8F9FB",
         },
         rule: {
-          DEFAULT: "#0A0A0A",
-          muted: "#D4D4D4",
+          DEFAULT: "#E2E4E9",
+          muted: "#ECEEF2",
           dark: "#262626",
         },
         border: "var(--border)",

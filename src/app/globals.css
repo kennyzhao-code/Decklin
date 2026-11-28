@@ -4,32 +4,31 @@
 
 @layer base {
   :root {
-    --background: #FFFFFF;
-    --foreground: #0A0A0A;
+    --background: #F8F9FB;
+    --foreground: #111827;
     --primary: #0047FF;
     --primary-foreground: #FFFFFF;
-    --secondary: #F5F5F5;
-    --secondary-foreground: #0A0A0A;
-    --muted: #F5F5F5;
-    --muted-foreground: #525252;
+    --secondary: #F1F3F7;
+    --secondary-foreground: #111827;
+    --muted: #F1F3F7;
+    --muted-foreground: #525866;
     --accent: #0047FF;
     --accent-foreground: #FFFFFF;
-    --destructive: #0A0A0A;
+    --destructive: #DC2626;
     --destructive-foreground: #FFFFFF;
-    --border: #0A0A0A;
-    --input: #0A0A0A;
+    --border: #E2E4E9;
+    --input: #D1D5DB;
     --ring: #0047FF;
   }
 
   * {
     border-color: var(--border);
     box-shadow: none !important;
-    border-radius: 0px !important;
   }
 
   html {
-    background-color: #FFFFFF;
-    color: #0A0A0A;
+    background-color: #F8F9FB;
+    color: #111827;
     font-family: "IBM Plex Sans", sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -37,8 +36,8 @@
   }
 
   body {
-    background-color: #FFFFFF;
-    color: #0A0A0A;
+    background-color: #F8F9FB;
+    color: #111827;
     overflow-x: hidden;
   }
 
@@ -46,29 +45,4 @@
     background-color: #0047FF;
     color: #FFFFFF;
   }
-}
-
-/* Crisp Swiss architectural grid utilities */
-.swiss-hairline-b {
-  border-bottom: 1px solid #0A0A0A;
-}
-
-.swiss-hairline-t {
-  border-top: 1px solid #0A0A0A;
-}
-
-.swiss-hairline-r {
-  border-right: 1px solid #0A0A0A;
-}
-
-.swiss-hairline-l {
-  border-left: 1px solid #0A0A0A;
-}
-
-.swiss-muted-b {
-  border-bottom: 1px solid #D4D4D4;
-}
-
-.swiss-muted-r {
-  border-right: 1px solid #D4D4D4;
 }

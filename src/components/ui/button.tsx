@@ -4,27 +4,27 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap font-mono text-xs uppercase tracking-wider transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-40",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md font-sans text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-40",
   {
     variants: {
       variant: {
         default:
-          "bg-cobalt text-white border border-cobalt hover:bg-ink hover:border-ink",
-        ink: "bg-ink text-white border border-ink hover:bg-cobalt hover:border-cobalt",
+          "bg-cobalt text-white border border-cobalt hover:bg-cobalt-hover hover:border-cobalt-hover",
+        ink: "bg-ink text-white border border-ink hover:bg-ink/90",
         outline:
-          "border border-ink bg-white text-ink hover:bg-ink hover:text-white",
+          "border border-rule bg-white text-ink hover:bg-paper-subtle hover:border-ink/30",
         subtle:
-          "border border-rule-muted bg-paper-subtle text-ink hover:border-ink hover:bg-white",
+          "border border-transparent bg-paper-subtle text-ink hover:bg-rule-muted",
         ghost:
-          "text-ink hover:bg-paper-subtle border border-transparent hover:border-rule-muted",
+          "text-ink-muted hover:text-ink hover:bg-paper-subtle border border-transparent",
         stage:
-          "border border-rule-dark bg-[#141414] text-white hover:border-cobalt hover:bg-cobalt",
+          "border border-[#2E2E2E] bg-[#181818] text-white hover:border-cobalt hover:bg-[#222222]",
       },
       size: {
-        default: "h-10 px-4 py-2",
-        sm: "h-8 px-3 text-[11px]",
-        lg: "h-12 px-6 text-xs",
-        icon: "h-10 w-10",
+        default: "h-9 px-4 py-2",
+        sm: "h-8 px-3 text-xs",
+        lg: "h-11 px-5 text-sm",
+        icon: "h-9 w-9",
       },
     },
     defaultVariants: {

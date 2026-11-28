@@ -46,9 +46,9 @@ const IMPORT_ACCEPT = ".md,.txt,.html,.htm,.json,.pdf,image/*";
 const METRICS_ACCEPT = ".csv,.tsv";
 
 const textareaClass =
-  "flex w-full border border-ink bg-white px-4 py-2 font-sans text-sm text-ink placeholder:text-ink-subtle focus-visible:outline-none focus-visible:border-cobalt focus-visible:ring-1 focus-visible:ring-cobalt";
+  "flex w-full rounded-md border border-rule bg-white px-3 py-2 font-sans text-sm text-ink placeholder:text-ink-subtle focus-visible:outline-none focus-visible:border-cobalt focus-visible:ring-1 focus-visible:ring-cobalt";
 
-const labelClass = "font-mono text-xs uppercase";
+const labelClass = "font-sans text-sm font-medium text-ink";
 
 const ROLE_META: Record<SourceFileRole, { label: string; icon: React.ElementType }> = {
   metrics: { label: "Metrics", icon: Table2 },
@@ -201,7 +201,7 @@ export function NewDeckDialog() {
       <DialogTrigger asChild>
         <Button variant="default">
           <Plus className="h-4 w-4" />
-          New Presentation
+          New presentation
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
@@ -273,7 +273,7 @@ export function NewDeckDialog() {
                 />
               )}
 
-              <div className="space-y-2 border-t border-rule-muted pt-4">
+              <div className="space-y-2 border-t border-rule pt-4">
                 <div className={labelClass}>Metrics sheets (optional)</div>
                 <FileDropZone
                   accept={METRICS_ACCEPT}
@@ -368,7 +368,7 @@ export function NewDeckDialog() {
                 />
               </Field>
 
-              <div className="space-y-2 border-t border-rule-muted pt-4">
+              <div className="space-y-2 border-t border-rule pt-4">
                 <div className={labelClass}>Metrics & context files</div>
                 <FileDropZone
                   accept={BUILDER_ACCEPT}
@@ -378,12 +378,12 @@ export function NewDeckDialog() {
                   disabled={busy}
                 />
                 {sources.length > 0 && (
-                  <ul className="divide-y divide-rule-muted border border-ink">
+                  <ul className="divide-y divide-rule rounded-md border border-rule">
                     {sources.map((s) => (
                       <li key={s.id} className="flex flex-wrap items-center gap-3 px-3 py-2">
                         <div className="min-w-0 flex-1">
                           <div className="truncate font-sans text-sm text-ink">{s.name}</div>
-                          <div className="font-mono text-[11px] text-ink-muted">
+                          <div className="font-sans text-xs text-ink-muted">
                             {formatBytes(s.size)}
                             {s.table && ` · ${s.table.rows.length} rows`}
                             {s.unreadableReason && ` · ${s.unreadableReason}`}
@@ -410,13 +410,13 @@ export function NewDeckDialog() {
               </div>
 
               {error && (
-                <p className="border border-ink bg-paper-subtle px-3 py-2 font-sans text-sm text-ink">
+                <p className="rounded-md border border-rule bg-paper-subtle px-3 py-2 font-sans text-sm text-ink">
                   {error}
                 </p>
               )}
 
               <DialogFooter className="items-center justify-between">
-                <span className="font-mono text-[11px] text-ink-muted">
+                <span className="font-sans text-xs text-ink-muted">
                   {generator.label}: {generator.description}
                 </span>
                 <Button type="submit" disabled={busy}>
@@ -476,11 +476,11 @@ function ModeCard({
     <button
       type="button"
       onClick={onClick}
-      className="group flex flex-col gap-3 border border-ink bg-white p-5 text-left hover:bg-ink hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt"
+      className="group flex flex-col gap-2 rounded-lg border border-rule bg-white p-5 text-left transition-colors hover:border-cobalt hover:bg-cobalt-soft/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt"
     >
-      <Icon className="h-5 w-5 text-cobalt group-hover:text-white" />
-      <span className="font-display text-lg font-bold">{title}</span>
-      <span className="font-sans text-sm text-ink-muted group-hover:text-white/80">{body}</span>
+      <Icon className="h-5 w-5 text-cobalt" />
+      <span className="font-display text-base font-semibold text-ink">{title}</span>
+      <span className="font-sans text-sm text-ink-muted">{body}</span>
     </button>
   );
 }
@@ -499,7 +499,7 @@ function PanelHeader({
       <button
         type="button"
         onClick={onBack}
-        className="inline-flex w-fit items-center gap-1 font-mono text-[11px] uppercase tracking-wider text-ink-muted hover:text-cobalt"
+        className="inline-flex w-fit items-center gap-1 font-sans text-xs text-ink-muted hover:text-cobalt"
       >
         <ArrowLeft className="h-3 w-3" /> Back
       </button>
@@ -526,12 +526,12 @@ function FileList({
   onRemove: (id: string) => void;
 }) {
   return (
-    <ul className="divide-y divide-rule-muted border border-ink">
+    <ul className="divide-y divide-rule rounded-md border border-rule">
       {items.map((it) => (
         <li key={it.id} className="flex items-center gap-3 px-3 py-2">
           <div className="min-w-0 flex-1">
             <div className="truncate font-sans text-sm text-ink">{it.name}</div>
-            <div className="font-mono text-[11px] text-ink-muted">
+            <div className="font-sans text-xs text-ink-muted">
               {formatBytes(it.size)}
               {it.detail && ` · ${it.detail}`}
             </div>
@@ -562,7 +562,7 @@ function RoleToggle({
 }) {
   const roles: SourceFileRole[] = isImage ? ["media"] : ["metrics", "context"];
   return (
-    <div className="inline-flex border border-ink" role="group" aria-label="File role">
+    <div className="inline-flex overflow-hidden rounded-md border border-rule" role="group" aria-label="File role">
       {roles.map((r) => {
         const { label, icon: Icon } = ROLE_META[r];
         const active = r === value;
@@ -572,7 +572,7 @@ function RoleToggle({
             type="button"
             aria-pressed={active}
             onClick={() => onChange(r)}
-            className={`inline-flex h-7 items-center gap-1 border-r border-ink px-2 font-mono text-[10px] uppercase tracking-wider last:border-r-0 ${
+            className={`inline-flex h-7 items-center gap-1 border-r border-rule px-2 font-sans text-xs last:border-r-0 ${
               active ? "bg-cobalt text-white" : "bg-white text-ink hover:bg-paper-subtle"
             }`}
           >
