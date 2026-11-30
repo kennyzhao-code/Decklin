@@ -12,8 +12,7 @@
 ![Claude](https://img.shields.io/badge/AI-Claude-111827?style=flat-square)
 ![Next.js 14](https://img.shields.io/badge/Next.js-14-111827?style=flat-square)
 ![TerminalX 2026](https://img.shields.io/badge/TerminalX-2026-0047FF?style=flat-square)
-
-<!-- Demo video: replace with the uploaded link → [▶ Watch the 60-second demo](https://…) -->
+[![Watch Demo](https://img.shields.io/badge/demo-YouTube-FF0000?style=flat-square&logo=youtube&logoColor=white)](https://www.youtube.com/watch?v=zuLmywOlnpk)
 
 </div>
 
@@ -27,19 +26,19 @@ Then an investor asks to see the metrics. Or you notice a typo while rehearsing 
 
 ## What Decklin does
 
-| | You say | Decklin does |
-|---|---|---|
-| 🎤 **Present by voice** | *"Decklin, next slide." · "Decklin, go to pricing."* | Moves the deck. No clicker, no keyboard. |
-| 📊 **Pull things up** | *"Decklin, pull up the metrics." · "Decklin, open Excel." · "Back to the slides."* | Opens the sheet or demo linked to that slide, switches to Excel, Word or PowerPoint, and comes back. |
-| ✏️ **Edit while you rehearse** | *"Decklin, change the headline to…" · "Decklin, make the title smaller."* | Edits the slide on screen in 1–4 s. Every edit is logged in a sidebar with its own **undo / redo**. |
-| ✨ **Build the deck** | Drop in your notes and a metrics CSV | Claude drafts the whole deck, with your numbers linked to the right slide. Or import your own slides. |
-| 📝 **After the pitch** | *(nothing: it was listening)* | A transcript stamped by slide, notes, unanswered questions, objections, next steps, a **follow-up email draft**, and suggested slide fixes from what the room pushed back on. |
+|                                | You say                                                                            | Decklin does                                                                                                                                                                  |
+| ------------------------------ | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 🎤 **Present by voice**        | _"Decklin, next slide." · "Decklin, go to pricing."_                               | Moves the deck. No clicker, no keyboard.                                                                                                                                      |
+| 📊 **Pull things up**          | _"Decklin, pull up the metrics." · "Decklin, open Excel." · "Back to the slides."_ | Opens the sheet or demo linked to that slide, switches to Excel, Word or PowerPoint, and comes back.                                                                          |
+| ✏️ **Edit while you rehearse** | _"Decklin, change the headline to…" · "Decklin, make the title smaller."_          | Edits the slide on screen in 1–4 s. Every edit is logged in a sidebar with its own **undo / redo**.                                                                           |
+| ✨ **Build the deck**          | Drop in your notes and a metrics CSV                                               | Claude drafts the whole deck, with your numbers linked to the right slide. Or import your own slides.                                                                         |
+| 📝 **After the pitch**         | _(nothing: it was listening)_                                                      | A transcript stamped by slide, notes, unanswered questions, objections, next steps, a **follow-up email draft**, and suggested slide fixes from what the room pushed back on. |
 
 ## Why it's different
 
-- **It knows your deck, not just "next".** Decklin knows your slide titles, linked assets and what's on screen, so *"pull up the numbers"* opens the right sheet and *"go to the team slide"* finds it.
+- **It knows your deck, not just "next".** Decklin knows your slide titles, linked assets and what's on screen, so _"pull up the numbers"_ opens the right sheet and _"go to the team slide"_ finds it.
 - **Common commands skip the AI.** A VoiceOS transcript hook catches common commands like "next slide" and runs them in about 1–15 ms. Only vague requests go to an agent.
-- **It knows when you're talking to it.** "Decklin" is also the product's name. *"With Decklin you never touch the keyboard"* is part of the pitch, while *"Decklin, next slide"* is a command. Only words right after the wake word count, and while a demo video plays, voice commands (except pause, close and undo) are ignored.
+- **It knows when you're talking to it.** "Decklin" is also the product's name. _"With Decklin you never touch the keyboard"_ is part of the pitch, while _"Decklin, next slide"_ is a command. Only words right after the wake word count, and while a demo video plays, voice commands (except pause, close and undo) are ignored.
 - **Edits you can trust on stage.** The AI returns structured edit operations, and the app checks each one before applying it. Each edit has its own undo and redo, which jump back to the slide it changed. A soft blue glow around the screen shows when Decklin is listening.
 - **Rehearsal and presentation in one mode.** You practice in the same view you present from, and fix slides by voice without opening an editor.
 - **It closes the loop.** The pitch doesn't end at the last slide: the follow-up email and the deck fixes are drafted from what was actually said in the room.
@@ -75,16 +74,16 @@ npm run dev                   # → http://127.0.0.1:3000
 cd voice/stage-manager && bun standalone.ts
 ```
 
-Open a deck in **Chrome**, click **Present**, allow the microphone, and say *"Decklin, next slide."* The **Decklin: 60-second pitch** deck is a ready-made demo. Keep **one** Present tab open: Chrome lets only one tab use speech recognition at a time. To try deck drafting, use the sample files in [`examples/`](examples/). For VoiceOS push-to-talk, see [`voice/stage-manager/README.md`](voice/stage-manager/README.md).
+Open a deck in **Chrome**, click **Present**, allow the microphone, and say _"Decklin, next slide."_ The **Decklin: 60-second pitch** deck is a ready-made demo. Keep **one** Present tab open: Chrome lets only one tab use speech recognition at a time. To try deck drafting, use the sample files in [`examples/`](examples/). For VoiceOS push-to-talk, see [`voice/stage-manager/README.md`](voice/stage-manager/README.md).
 
-| Key | In Present |
-|---|---|
-| `←` `→` / clicker | Previous / next slide |
-| `E` | Show or hide the Live edits sidebar |
-| `Z` / `Shift+Z` | Undo / redo Decklin's last edit |
-| `T` | Live transcript |
-| `L` | Turn wake-word listening on or off |
-| `F` | Fullscreen |
+| Key               | In Present                          |
+| ----------------- | ----------------------------------- |
+| `←` `→` / clicker | Previous / next slide               |
+| `E`               | Show or hide the Live edits sidebar |
+| `Z` / `Shift+Z`   | Undo / redo Decklin's last edit     |
+| `T`               | Live transcript                     |
+| `L`               | Turn wake-word listening on or off  |
+| `F`               | Fullscreen                          |
 
 ## Built with
 
@@ -111,6 +110,6 @@ Built in one day at **TerminalX 2026** by **Andy Jung**, **Kenny Zhao**, **Mahek
 
 <div align="center">
 
-**Decklin.** *Just talk.*
+**Decklin.** _Just talk._
 
 </div>
